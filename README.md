@@ -1,0 +1,65 @@
+# ЄТренер (eCoach)
+
+Офлайн-перший персональний фітнес-тренер для Android на Expo SDK 58, React Native 0.88 і TypeScript (`strict: true`).
+Пакет: `com.ecoach.app`.
+
+## Запуск
+
+```bash
+npm install
+npx expo start            # Expo Go / dev build (натисніть «a» для Android)
+npx expo start --web      # швидкий перегляд у браузері (SecureStore на вебі — лише в пам'яті)
+npx tsc --noEmit          # перевірка типів
+```
+
+Релізний APK/AAB (R8-мініфікація увімкнена):
+
+```bash
+npx eas-cli@latest build -p android --profile production
+```
+
+## Структура
+
+```
+src/
+  theme/        theme.ts — кольори, відступи, типографіка
+  security/     secureStorage.ts, safeAsyncStorage.ts, validation.ts (Zod), biometric.ts
+  services/     aiCoachService.ts — шар ШІ-тренера через HTTPS-проксі
+  store/        Zustand: profile, subscription, settings, workout, usePrograms
+  types/        доменні типи
+  data/         exercises.ts — 20 вправ: техніка, вплив на здоров'я, протипоказання, анімація
+  utils/        nutrition.ts (Міффлін — Сан-Жеор, КБЖВ, вода 35 мл/кг), workoutPlan.ts, date.ts
+  components/   BrandLogo, ErrorBoundary, AdBanner, ProPaywallModal, ExerciseHelpModal, ui,
+                mannequin/ — SVG-манекен на Reanimated (кінематика + IK у worklet, підсвітка м'язів)
+  screens/      Onboarding, Dashboard, WorkoutBuilder, WorkoutPlayer, SessionReport,
+                Progress (календар з гантельками), Coach (ШІ-чат), Profile, Lock
+  navigation/   React Navigation: bottom tabs + native stack
+  i18n/         UA / EN
+```
+
+## Безпека
+
+| Загроза | Захист |
+|---|---|
+| Крадіжка медичних даних з пристрою | Профіль, історія ваги, `isPro`, `aiRequestsUsed` і налаштування біометрії зберігаються в `expo-secure-store` (Android Keystore, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`) |
+| Підробка ліміту ШІ / PRO | Лічильник і статус — тільки в SecureStore, а не в AsyncStorage. У продакшні PRO має перевірятися сервером |
+| Пошкоджений або підроблений кеш | Кожне читання з AsyncStorage і SecureStore проходить через Zod; невалідні дані скидаються без падіння застосунку |
+| Некоректний ввід | Zod-схеми: вік 14–100, вага 30–300 кг, зріст 120–230 см, робоча вага 0–500 кг, повтори 0–100 |
+| Prompt-injection / XSS у чаті | Ліміт 500 символів, NFKC-нормалізація, видалення керівних, невидимих і bidi-символів, HTML-тегів і символів шаблонів; детектор фраз ін'єкцій; текст рендериться лише через `<Text>` |
+| Витік API-ключів | Ключів у коді немає. `EXPO_PUBLIC_AI_PROXY_URL` — лише публічна HTTPS-адреса проксі (Edge Function); лише HTTPS, таймаут, валідація відповіді |
+| Чужий доступ до розблокованого телефона | Опція «Захист входу біометрією / PIN» (`expo-local-authentication`), повторне блокування після 30 с у фоні |
+| Витік стектрейсу | `ErrorBoundary` показує безпечний екран відновлення |
+| Резервні копії та реверс-інжиніринг | `allowBackup: false`, `enableMinifyInReleaseBuilds` + `enableShrinkResourcesInReleaseBuilds` (R8), `usesCleartextTraffic: false`, заблоковані зайві дозволи |
+
+> У SDK 58 параметр `enableProguardInReleaseBuilds` перейменовано на `enableMinifyInReleaseBuilds` (`expo-build-properties`).
+
+## ШІ-тренер
+
+Без `.env.local` чат працює офлайн: локальні відповіді з урахуванням рівня, цілі й травм.
+Для реального LLM скопіюйте `.env.example` → `.env.local` і вкажіть HTTPS-адресу свого проксі.
+Проксі приймає `{ message, context: { level, goal, healthIssues, language }, history }` і повертає `{ reply }`.
+Ключ провайдера, системний промпт і серверні ліміти зберігаються лише на бекенді.
+
+## Demo для захисту
+
+Профіль → «Demo: Активувати / Скинути PRO». Скидання також обнуляє лічильник ШІ-запитів.
