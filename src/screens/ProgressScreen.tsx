@@ -7,6 +7,7 @@ import { Calendar, type DateData } from 'react-native-calendars';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Dumbbell, Scale, TrendingDown, TrendingUp } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
+import { ProAnalytics } from '../components/ProAnalytics';
 import { Button, Card } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
 import { firstErrorCode, LIMITS, weightInputSchema } from '../security/validation';
@@ -170,6 +171,8 @@ export function ProgressScreen() {
           <StatTile label={t('progress.streak')} value={String(stats.streak)} />
           <StatTile label={t('progress.perWeek')} value={stats.perWeek} />
         </View>
+
+        <ProAnalytics />
 
         <Text style={styles.section}>{t('progress.calendar')}</Text>
         <Card style={{ padding: spacing.sm }}>

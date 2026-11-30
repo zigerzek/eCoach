@@ -3,7 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Check, Timer } from 'lucide-react-native';
+import { Check, Target, Timer } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ExerciseHelpModal } from '../components/ExerciseHelpModal';
 import { Button, Card } from '../components/ui';
@@ -12,6 +12,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { liftWeightInputSchema, repsInputSchema, sessionSchema } from '../security/validation';
 import { useSettingsStore } from '../store/settingsStore';
 import { useExerciseLookup, usePrograms } from '../store/usePrograms';
+import { useProgression } from '../store/useProgression';
 import { useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import type { WorkoutSession } from '../types';
@@ -40,6 +41,7 @@ export function WorkoutPlayerScreen() {
   const addSession = useWorkoutStore((s) => s.addSession);
   const programs = usePrograms();
   const lookup = useExerciseLookup();
+  const { recommend } = useProgression();
 
   const program = programs.find((p) => p.id === params.programId);
   const day = program?.days[params.dayIndex];
@@ -50,8 +52,13 @@ export function WorkoutPlayerScreen() {
   const [helpId, setHelpId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // PRO: вага підходів одразу заповнюється рекомендованою
   const [drafts, setDrafts] = useState<SetDraft[][]>(
-    () => day?.exercises.map((e) => Array.from({ length: e.sets }, () => ({ weight: '', reps: '', done: false }))) ?? [],
+    () => day?.exercises.map((e) => {
+      const rec = recommend(e);
+      const weight = rec ? String(rec.weightKg) : '';
+      return Array.from({ length: e.sets }, () => ({ weight, reps: '', done: false }));
+    }) ?? [],
   );
 
   useEffect(() => {
@@ -152,6 +159,7 @@ export function WorkoutPlayerScreen() {
         {day.exercises.map((pe, ei) => {
           const ex = lookup(pe.exerciseId);
           const isMin = pe.unit === 'min';
+          const rec = recommend(pe);
           if (!ex) return null;
           return (
             <Card key={`${pe.exerciseId}-${ei}`} style={styles.card}>
@@ -159,6 +167,14 @@ export function WorkoutPlayerScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.exName}>{ex.name[lang]}</Text>
                   <Text style={styles.target}>{t('player.target', { reps: formatReps(pe, t) })}</Text>
+                  {rec ? (
+                    <View style={styles.rec}>
+                      <Target size={12} color={colors.accent} />
+                      <Text style={styles.recText}>
+                        {t('analytics.recommended', { weight: rec.weightKg })} · {t(`analytics.trend.${rec.trend}`)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 <Pressable style={styles.help} onPress={() => setHelpId(pe.exerciseId)} accessibilityRole="button" accessibilityLabel={t('help.technique')} hitSlop={8}>
                   <Text style={styles.helpText}>?</Text>
@@ -234,6 +250,8 @@ const styles = StyleSheet.create({
   exHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
   exName: { fontSize: 16, fontWeight: '800', color: colors.text },
   target: { color: colors.textSecondary, fontSize: 13, marginTop: 2 },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  recText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
   help: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   helpText: { color: colors.white, fontWeight: '900', fontSize: 16 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },

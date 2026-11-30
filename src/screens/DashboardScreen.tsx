@@ -3,7 +3,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ArrowLeftRight, Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Trash } from 'lucide-react-native';
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Target, Trash } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { AdBanner } from '../components/AdBanner';
 import { BrandLogo } from '../components/BrandLogo';
@@ -15,6 +15,7 @@ import { useProfileStore } from '../store/profileStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useSubscriptionStore } from '../store/subscriptionStore';
 import { useActiveProgram, useExerciseLookup } from '../store/usePrograms';
+import { useProgression } from '../store/useProgression';
 import { WATER_STEP_ML, useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import { formatSetsReps } from '../utils/format';
@@ -34,6 +35,7 @@ export function DashboardScreen() {
   const sessions = useWorkoutStore((s) => s.sessions);
   const active = useActiveProgram();
   const lookup = useExerciseLookup();
+  const progression = useProgression();
 
   // Вибраний вручну день прив'язаний до програми: змінилася програма — показуємо наступне тренування
   const [picked, setPicked] = useState<{ programId: string; index: number } | null>(null);
@@ -160,11 +162,24 @@ export function DashboardScreen() {
 
         <Text style={styles.dayTitle}>{day.title}</Text>
 
+        {!progression.isPro ? (
+          <Pressable style={styles.recTeaser} onPress={() => setPaywall(true)} accessibilityRole="button">
+            <Crown size={16} color={colors.warning} />
+            <Text style={styles.recTeaserText}>{t('analytics.recTeaser')}</Text>
+          </Pressable>
+        ) : !progression.ready ? (
+          <View style={styles.recTeaser}>
+            <Target size={16} color={colors.accent} />
+            <Text style={styles.recTeaserText}>{t('analytics.recSoon', { days: progression.daysLeft })}</Text>
+          </View>
+        ) : null}
+
         {day.exercises.map((pe, i) => {
           const ex = lookup(pe.exerciseId);
           if (!ex) return null;
           const from = pe.substitutedFrom ? lookup(pe.substitutedFrom) : undefined;
           const alts = (pe.altIds ?? []).map((id) => lookup(id)?.name[lang]).filter(Boolean);
+          const rec = progression.recommend(pe);
           return (
             <Card key={`${pe.exerciseId}-${i}`} style={styles.exCard}>
               <View style={{ flex: 1 }}>
@@ -176,6 +191,16 @@ export function DashboardScreen() {
                   {ex.isCustom ? <Badge label={t('dashboard.customBadge')} tone="success" /> : null}
                   {ex.muscles.slice(0, 2).map((m) => <Badge key={m} label={t(`enums.muscles.${m}`)} />)}
                 </View>
+                {rec ? (
+                  <View style={styles.rec}>
+                    <Target size={13} color={colors.accent} />
+                    <Text style={styles.recText}>{t('analytics.recommended', { weight: rec.weightKg })}</Text>
+                    <TrendIcon trend={rec.trend} />
+                    <Text style={styles.recLast} numberOfLines={1}>
+                      {t('analytics.last', { weight: rec.lastWeightKg, reps: rec.lastReps.join(', ') })}
+                    </Text>
+                  </View>
+                ) : null}
                 {alts.length ? (
                   <View style={styles.subst}>
                     <Repeat size={12} color={colors.textSecondary} />
@@ -234,6 +259,12 @@ function nextDayIndex(programName: string, dayTitles: string[], sessions: Workou
   return 0;
 }
 
+function TrendIcon({ trend }: { trend: 'up' | 'same' | 'down' }) {
+  if (trend === 'up') return <ArrowUp size={13} color={colors.success} />;
+  if (trend === 'down') return <ArrowDown size={13} color={colors.warning} />;
+  return <ArrowRight size={13} color={colors.textSecondary} />;
+}
+
 function ProBadge() {
   const { t } = useTranslation();
   const isPro = useSubscriptionStore((s) => s.isPro);
@@ -282,6 +313,11 @@ const styles = StyleSheet.create({
   programName: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 2 },
   programMeta: { color: colors.accent, fontSize: 13, fontWeight: '600', marginTop: 2 },
   changeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accentSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
+  rec: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: spacing.sm, backgroundColor: colors.accentSoft, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 5, alignSelf: 'flex-start' },
+  recText: { color: colors.accent, fontWeight: '800', fontSize: 13 },
+  recLast: { color: colors.textSecondary, fontSize: 12 },
+  recTeaser: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
+  recTeaserText: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' },
   nextText: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginTop: 1 },
   dayRow: { flexGrow: 1, flexDirection: 'row', backgroundColor: colors.border, borderRadius: radius.md, padding: 3 },
   dayBtn: { flexGrow: 1, minWidth: 66, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center', borderRadius: radius.sm },
