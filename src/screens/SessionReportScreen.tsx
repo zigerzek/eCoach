@@ -3,9 +3,9 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { Card } from '../components/ui';
-import { getExercise } from '../data/exercises';
 import type { RootStackParamList } from '../navigation/types';
 import { useSettingsStore } from '../store/settingsStore';
+import { useExerciseLookup } from '../store/usePrograms';
 import { useWorkoutStore } from '../store/workoutStore';
 import { colors, spacing } from '../theme/theme';
 import { formatDate, formatDuration } from '../utils/date';
@@ -15,11 +15,16 @@ export function SessionReportScreen() {
   const { params } = useRoute<RouteProp<RootStackParamList, 'SessionReport'>>();
   const lang = useSettingsStore((s) => s.language);
   const session = useWorkoutStore((s) => s.sessions.find((x) => x.id === params.sessionId));
+  const lookup = useExerciseLookup();
 
   if (!session) return <Text style={{ padding: spacing.xl }}>{t('report.notFound')}</Text>;
 
+  const isCardio = (id: string) => lookup(id)?.category === 'cardio';
   const sets = session.exercises.reduce((n, e) => n + e.sets.length, 0);
-  const volume = session.exercises.reduce((v, e) => v + e.sets.reduce((s, x) => s + x.weightKg * x.reps, 0), 0);
+  // Кардіо (хвилини) не входить у тоннаж
+  const volume = session.exercises
+    .filter((e) => !isCardio(e.exerciseId))
+    .reduce((v, e) => v + e.sets.reduce((s, x) => s + x.weightKg * x.reps, 0), 0);
 
   return (
     <ScrollView style={styles.safe} contentContainerStyle={styles.content}>
@@ -34,15 +39,18 @@ export function SessionReportScreen() {
       </Card>
 
       <Text style={styles.section}>{t('report.exercises')}</Text>
-      {session.exercises.map((e) => {
-        const ex = getExercise(e.exerciseId);
+      {session.exercises.map((e, ei) => {
+        const ex = lookup(e.exerciseId);
+        const cardio = ex?.category === 'cardio';
         return (
-          <Card key={e.exerciseId} style={styles.card}>
+          <Card key={`${e.exerciseId}-${ei}`} style={styles.card}>
             <Text style={styles.exName}>{ex?.name[lang] ?? e.exerciseId}</Text>
             {e.sets.map((s, i) => (
               <View key={i} style={styles.setRow}>
                 <Text style={styles.setNum}>{i + 1}</Text>
-                <Text style={styles.setVal}>{s.weightKg} {t('common.kg')} × {s.reps}</Text>
+                <Text style={styles.setVal}>
+                  {cardio ? `${s.reps} ${t('common.min')}` : `${s.weightKg} ${t('common.kg')} × ${s.reps}`}
+                </Text>
               </View>
             ))}
           </Card>

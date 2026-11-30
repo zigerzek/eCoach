@@ -115,11 +115,21 @@ export const sessionSchema = z.object({
 });
 export const sessionsSchema = z.array(sessionSchema).max(2000);
 
+export const muscleSchema = z.enum([
+  'chest', 'back', 'lowerBack', 'shoulders', 'biceps', 'triceps', 'forearms',
+  'quads', 'hamstrings', 'glutes', 'calves', 'abs', 'adductors',
+]);
+
+/** '10', '8-12' або 'max' (до відмови) */
+export const repsSchema = z.string().regex(/^(\d{1,3}(-\d{1,3})?|max)$/, 'reps_invalid');
+
 const plannedExerciseSchema = z.object({
   exerciseId: safeId,
   sets: z.number().int().min(1).max(10),
-  reps: z.string().regex(/^\d{1,3}(-\d{1,3})?$/),
+  reps: repsSchema,
+  unit: z.enum(['reps', 'min']).optional(),
   restSec: z.number().int().min(15).max(600),
+  altIds: z.array(safeId).max(4).optional(),
   substitutedFrom: safeId.optional(),
   substitutionReason: z.union([healthIssueSchema, z.literal('level')]).optional(),
 });
@@ -146,6 +156,25 @@ export const programSchema = z.object({
     .max(7),
 });
 export const programsSchema = z.array(programSchema).max(50);
+
+const CONTROL_CHARS_ALL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+
+/** Санітизація довільного тексту від користувача (назви, нотатки) */
+const cleanText = (s: string) =>
+  s.normalize('NFKC').replace(CONTROL_CHARS_ALL, '').replace(/[<>`{}$\\]/g, '').replace(/[ \t]+/g, ' ').trim();
+
+export const customExerciseNameSchema = z
+  .string()
+  .transform(cleanText)
+  .pipe(z.string().min(1, 'custom_name_required').max(40, 'custom_name_too_long'));
+
+export const customExerciseSchema = z.object({
+  id: z.string().regex(/^cx_[A-Za-z0-9_-]{1,60}$/),
+  name: customExerciseNameSchema,
+  muscles: z.array(muscleSchema).min(1, 'muscles_required').max(4),
+  notes: z.string().transform(cleanText).pipe(z.string().max(300)),
+});
+export const customExercisesSchema = z.array(customExerciseSchema).max(100);
 
 export const waterSchema = z.object({ date: isoDate, ml: z.number().int().min(0).max(10_000) });
 

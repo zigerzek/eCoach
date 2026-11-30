@@ -3,21 +3,22 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw } from 'lucide-react-native';
+import { Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Trash } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { AdBanner } from '../components/AdBanner';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseHelpModal } from '../components/ExerciseHelpModal';
 import { ProPaywallModal } from '../components/ProPaywallModal';
 import { Badge, Button, Card, Chip } from '../components/ui';
-import { getExercise } from '../data/exercises';
+import { PROGRAM_TEMPLATES } from '../data/programs';
 import type { RootStackParamList } from '../navigation/types';
 import { useProfileStore } from '../store/profileStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useSubscriptionStore } from '../store/subscriptionStore';
-import { usePrograms } from '../store/usePrograms';
+import { useExerciseLookup, usePrograms } from '../store/usePrograms';
 import { WATER_STEP_ML, useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
+import { formatSetsReps } from '../utils/format';
 import { calculateMacros } from '../utils/nutrition';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -31,6 +32,7 @@ export function DashboardScreen() {
   const changeWater = useWorkoutStore((s) => s.changeWater);
   const deleteProgram = useWorkoutStore((s) => s.deleteProgram);
   const programs = usePrograms();
+  const lookup = useExerciseLookup();
 
   const [programId, setProgramId] = useState('ai_plan');
   const [dayIndex, setDayIndex] = useState(0);
@@ -44,6 +46,7 @@ export function DashboardScreen() {
   // Індекс дня обмежуємо під час рендеру, без ефекту (програма могла змінитися)
   const activeDay = dayIndex < program.days.length ? dayIndex : 0;
   const day = program.days[activeDay];
+  const template = PROGRAM_TEMPLATES.find((p) => p.id === program.id);
   const waterPct = Math.min(1, water.ml / macros.waterMl);
 
   const confirmDelete = (id: string, name: string) => {
@@ -130,32 +133,54 @@ export function DashboardScreen() {
           ))}
         </ScrollView>
 
+        {template ? <Text style={styles.description}>{template.description[lang]}</Text> : null}
+        {program.isCustom ? (
+          <View style={styles.programActions}>
+            <Pressable style={styles.actionBtn} onPress={() => navigation.navigate('WorkoutBuilder', { programId: program.id })} accessibilityRole="button">
+              <Pencil size={15} color={colors.accent} />
+              <Text style={styles.actionText}>{t('dashboard.edit')}</Text>
+            </Pressable>
+            <Pressable style={styles.actionBtn} onPress={() => confirmDelete(program.id, program.name)} accessibilityRole="button">
+              <Trash size={15} color={colors.danger} />
+              <Text style={[styles.actionText, { color: colors.danger }]}>{t('dashboard.delete')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         {program.days.length > 1 ? (
-          <View style={styles.dayRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
             {program.days.map((d, i) => (
               <Pressable key={d.id} onPress={() => setDayIndex(i)} style={[styles.dayBtn, i === activeDay && styles.dayBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: i === activeDay }}>
                 <Text style={[styles.dayText, i === activeDay && styles.dayTextActive]}>{t('dashboard.dayN', { n: i + 1 })}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         ) : null}
 
         <Text style={styles.dayTitle}>{day.title}</Text>
 
-        {day.exercises.map((pe) => {
-          const ex = getExercise(pe.exerciseId);
+        {day.exercises.map((pe, i) => {
+          const ex = lookup(pe.exerciseId);
           if (!ex) return null;
-          const from = pe.substitutedFrom ? getExercise(pe.substitutedFrom) : undefined;
+          const from = pe.substitutedFrom ? lookup(pe.substitutedFrom) : undefined;
+          const alts = (pe.altIds ?? []).map((id) => lookup(id)?.name[lang]).filter(Boolean);
           return (
-            <Card key={pe.exerciseId} style={styles.exCard}>
+            <Card key={`${pe.exerciseId}-${i}`} style={styles.exCard}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.exName}>{ex.name[lang]}</Text>
                 <Text style={styles.exMeta}>
-                  {t('dashboard.setsReps', { sets: pe.sets, reps: pe.reps })} · {t('dashboard.rest', { sec: pe.restSec })}
+                  {formatSetsReps(pe, t)} · {t('dashboard.rest', { sec: pe.restSec })}
                 </Text>
                 <View style={styles.tags}>
+                  {ex.isCustom ? <Badge label={t('dashboard.customBadge')} tone="success" /> : null}
                   {ex.muscles.slice(0, 2).map((m) => <Badge key={m} label={t(`enums.muscles.${m}`)} />)}
                 </View>
+                {alts.length ? (
+                  <View style={styles.subst}>
+                    <Repeat size={12} color={colors.textSecondary} />
+                    <Text style={styles.altText}>{t('dashboard.alternatives', { names: alts.join(', ') })}</Text>
+                  </View>
+                ) : null}
                 {from ? (
                   <View style={styles.subst}>
                     <RefreshCw size={12} color="#B45309" />
@@ -239,8 +264,8 @@ const styles = StyleSheet.create({
   builderBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accentSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
   builderText: { color: colors.accent, fontWeight: '700' },
   chips: { gap: spacing.sm, paddingVertical: spacing.md },
-  dayRow: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: radius.md, padding: 3 },
-  dayBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: radius.sm },
+  dayRow: { flexGrow: 1, flexDirection: 'row', backgroundColor: colors.border, borderRadius: radius.md, padding: 3 },
+  dayBtn: { flexGrow: 1, minWidth: 66, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center', borderRadius: radius.sm },
   dayBtnActive: { backgroundColor: colors.card },
   dayText: { color: colors.textSecondary, fontWeight: '700' },
   dayTextActive: { color: colors.accent },
@@ -251,6 +276,11 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', gap: 6, marginTop: spacing.sm },
   subst: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.sm },
   substText: { color: '#B45309', fontSize: 12, flex: 1 },
+  altText: { color: colors.textSecondary, fontSize: 12, flex: 1 },
+  description: { color: colors.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: spacing.md },
+  programActions: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  actionText: { color: colors.accent, fontWeight: '700' },
   help: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   helpText: { color: colors.white, fontSize: 18, fontWeight: '900' },
 });

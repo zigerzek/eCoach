@@ -13,8 +13,8 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import type { Exercise } from '../../data/exercises';
 import { colors } from '../../theme/theme';
+import type { MuscleGroup } from '../../types';
 import {
   compileSpec,
   MUSCLE_OVERLAYS,
@@ -23,6 +23,7 @@ import {
   solveJoints,
   toPx,
   VIEWBOX,
+  type AnimationSpec,
   type Joints,
   type MuscleOverlay,
   type Point,
@@ -33,20 +34,21 @@ const ACircle = Animated.createAnimatedComponent(Circle);
 const APath = Animated.createAnimatedComponent(Path);
 
 const BODY = colors.hero;
+const BODY_FAR = '#55627A'; // дальня нога — світліша, щоб читалася глибина
 const PROP = '#CBD5E1';
 const MUSCLE = colors.muscle;
 
 type J = SharedValue<Joints>;
 
 interface Props {
-  exercise: Exercise;
+  spec: AnimationSpec;
+  muscles: MuscleGroup[];
   size: number;
   paused?: boolean;
   highlightMuscles?: boolean;
 }
 
-export function ExerciseMannequin({ exercise, size, paused = false, highlightMuscles = true }: Props) {
-  const spec = exercise.animation;
+export function ExerciseMannequin({ spec, muscles, size, paused = false, highlightMuscles = true }: Props) {
   const compiled = useMemo(() => compileSpec(spec), [spec]);
   const progress = useSharedValue(0);
   const reducedMotion = useReducedMotion();
@@ -103,6 +105,15 @@ export function ExerciseMannequin({ exercise, size, paused = false, highlightMus
           : null,
       )}
 
+      {/* Дальня нога (позаду тіла) */}
+      {spec.leg2 ? (
+        <>
+          <FootShape j={joints} mirror={false} suffix="2" color={BODY_FAR} />
+          <Seg j={joints} a="hip" b="knee2" width={12.5} color={BODY_FAR} />
+          <Seg j={joints} a="knee2" b="ankle2" width={11} color={BODY_FAR} />
+        </>
+      ) : null}
+
       {/* Ноги */}
       {mirrors.map((m) => (
         <React.Fragment key={`leg${m}`}>
@@ -113,7 +124,7 @@ export function ExerciseMannequin({ exercise, size, paused = false, highlightMus
       ))}
 
       {spec.equipment.map((e, i) =>
-        e.type === 'footPlate' ? <FootPlate key={`fp${i}`} j={joints} angle={e.angle} length={e.length * SCALE} /> : null,
+        e.type === 'footPlate' ? <FootPlate key={`fp${i}`} j={joints} length={e.length * SCALE} /> : null,
       )}
 
       {/* Корпус і голова */}
@@ -132,7 +143,7 @@ export function ExerciseMannequin({ exercise, size, paused = false, highlightMus
 
       {/* Підсвітка цільових м'язів */}
       {highlightMuscles
-        ? exercise.muscles.map((muscle) => {
+        ? muscles.map((muscle) => {
             if (muscle === 'shoulders') {
               return mirrors.map((m) => (
                 <JointCircle key={`ms${m}`} j={joints} joint="shoulderL" r={6} fill={MUSCLE} pulse mirror={m} />
@@ -170,7 +181,7 @@ export function ExerciseMannequin({ exercise, size, paused = false, highlightMus
             ));
           case 'pad':
             return mirrors.map((m) => (
-              <JointCircle key={`p${i}${m}`} j={joints} joint="ankle" r={6} fill={colors.accentSoft} stroke={colors.accent} mirror={m} />
+              <JointCircle key={`p${i}${m}`} j={joints} joint={e.at} r={6} fill={colors.accentSoft} stroke={colors.accent} mirror={m} />
             ));
           default:
             return null;
@@ -187,7 +198,9 @@ function mx(v: Joints, x: number, mirror: boolean): number {
   return mirror ? 2 * v.cx - x : x;
 }
 
-function Seg({ j, a, b, width, mirror = false }: { j: J; a: string; b: string; width: number; mirror?: boolean }) {
+function Seg({
+  j, a, b, width, mirror = false, color = BODY,
+}: { j: J; a: string; b: string; width: number; mirror?: boolean; color?: string }) {
   const animatedProps = useAnimatedProps(() => {
     const v = j.value;
     return {
@@ -197,7 +210,7 @@ function Seg({ j, a, b, width, mirror = false }: { j: J; a: string; b: string; w
       y2: v[b + 'Y'],
     };
   });
-  return <ALine animatedProps={animatedProps} stroke={BODY} strokeWidth={width} strokeLinecap="round" />;
+  return <ALine animatedProps={animatedProps} stroke={color} strokeWidth={width} strokeLinecap="round" />;
 }
 
 function JointCircle({
@@ -225,13 +238,15 @@ function MuscleLine({ j, overlay, front, mirror }: { j: J; overlay: MuscleOverla
   return <ALine animatedProps={animatedProps} stroke={MUSCLE} strokeWidth={overlay.width} strokeLinecap="round" />;
 }
 
-function FootShape({ j, mirror }: { j: J; mirror: boolean }) {
+function FootShape({
+  j, mirror, suffix = '', color = BODY,
+}: { j: J; mirror: boolean; suffix?: string; color?: string }) {
   const animatedProps = useAnimatedProps(() => {
     const v = j.value;
-    const p = (k: string) => `${mx(v, v[k + 'X'], mirror)} ${v[k + 'Y']}`;
+    const p = (k: string) => `${mx(v, v[k + suffix + 'X'], mirror)} ${v[k + suffix + 'Y']}`;
     return { d: `M${p('heel')} L${p('ankle')} L${p('toe')} Z` };
   });
-  return <APath animatedProps={animatedProps} fill={BODY} stroke={BODY} strokeWidth={6} strokeLinejoin="round" />;
+  return <APath animatedProps={animatedProps} fill={color} stroke={color} strokeWidth={6} strokeLinejoin="round" />;
 }
 
 function FrontTorso({ j }: { j: J }) {
@@ -254,16 +269,30 @@ function AnchorLine({ j, joint, anchor, mirror }: { j: J; joint: string; anchor:
   return <ALine animatedProps={animatedProps} stroke="#94A3B8" strokeWidth={1.5} />;
 }
 
-function FootPlate({ j, angle, length }: { j: J; angle: number; length: number }) {
+/**
+ * Платформа тренажера лежить уздовж підошви (п'ята → носок) і зміщена назовні від стопи,
+ * тож нога завжди впирається в неї й ніколи не «провалюється» крізь.
+ */
+function FootPlate({ j, length }: { j: J; length: number }) {
   const animatedProps = useAnimatedProps(() => {
     const v = j.value;
-    const rad = (angle * Math.PI) / 180;
-    // напрямок у пікселях: (sin θ, cos θ) бо y SVG вниз
-    const ux = Math.sin(rad);
-    const uy = Math.cos(rad);
-    const cx = (v.ankleX + v.toeX) / 2 + uy * 5;
-    const cy = (v.ankleY + v.toeY) / 2 - ux * 5;
+    const sx = v.toeX - v.heelX;
+    const sy = v.toeY - v.heelY;
+    const sl = Math.sqrt(sx * sx + sy * sy) || 1;
+    const ux = sx / sl;
+    const uy = sy / sl;
+    const midX = (v.toeX + v.heelX) / 2;
+    const midY = (v.toeY + v.heelY) / 2;
+    // нормаль до підошви, спрямована від щиколотки (назовні стопи)
+    let nx = -uy;
+    let ny = ux;
+    if ((midX - v.ankleX) * nx + (midY - v.ankleY) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const cx = midX + nx * 7;
+    const cy = midY + ny * 7;
     return { x1: cx - (ux * length) / 2, y1: cy - (uy * length) / 2, x2: cx + (ux * length) / 2, y2: cy + (uy * length) / 2 };
   });
-  return <ALine animatedProps={animatedProps} stroke="#94A3B8" strokeWidth={6} strokeLinecap="round" />;
+  return <ALine animatedProps={animatedProps} stroke="#94A3B8" strokeWidth={7} strokeLinecap="round" />;
 }

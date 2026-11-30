@@ -7,11 +7,11 @@ import { Check, Timer } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ExerciseHelpModal } from '../components/ExerciseHelpModal';
 import { Button, Card } from '../components/ui';
-import { getExercise } from '../data/exercises';
+import { formatReps } from '../utils/format';
 import type { RootStackParamList } from '../navigation/types';
 import { liftWeightInputSchema, repsInputSchema, sessionSchema } from '../security/validation';
 import { useSettingsStore } from '../store/settingsStore';
-import { usePrograms } from '../store/usePrograms';
+import { useExerciseLookup, usePrograms } from '../store/usePrograms';
 import { useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import type { WorkoutSession } from '../types';
@@ -39,6 +39,7 @@ export function WorkoutPlayerScreen() {
   const lang = useSettingsStore((s) => s.language);
   const addSession = useWorkoutStore((s) => s.addSession);
   const programs = usePrograms();
+  const lookup = useExerciseLookup();
 
   const program = programs.find((p) => p.id === params.programId);
   const day = program?.days[params.dayIndex];
@@ -149,14 +150,15 @@ export function WorkoutPlayerScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {day.exercises.map((pe, ei) => {
-          const ex = getExercise(pe.exerciseId);
+          const ex = lookup(pe.exerciseId);
+          const isMin = pe.unit === 'min';
           if (!ex) return null;
           return (
-            <Card key={pe.exerciseId} style={styles.card}>
+            <Card key={`${pe.exerciseId}-${ei}`} style={styles.card}>
               <View style={styles.exHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.exName}>{ex.name[lang]}</Text>
-                  <Text style={styles.target}>{t('player.target', { reps: pe.reps })}</Text>
+                  <Text style={styles.target}>{t('player.target', { reps: formatReps(pe, t) })}</Text>
                 </View>
                 <Pressable style={styles.help} onPress={() => setHelpId(pe.exerciseId)} accessibilityRole="button" accessibilityLabel={t('help.technique')} hitSlop={8}>
                   <Text style={styles.helpText}>?</Text>
@@ -165,7 +167,7 @@ export function WorkoutPlayerScreen() {
               <View style={styles.headRow}>
                 <Text style={[styles.col, styles.colSet]}>{t('player.set')}</Text>
                 <Text style={styles.col}>{t('player.weight')}</Text>
-                <Text style={styles.col}>{t('player.reps')}</Text>
+                <Text style={styles.col}>{isMin ? t('player.minutes') : t('player.reps')}</Text>
                 <View style={styles.colCheck} />
               </View>
               {drafts[ei].map((s, si) => (
@@ -180,7 +182,7 @@ export function WorkoutPlayerScreen() {
                   <TextInput
                     style={[styles.input, s.done && styles.inputDone]} value={s.reps} editable={!s.done}
                     onChangeText={(v) => update(ei, si, { reps: v.replace(/\D/g, '').slice(0, 3) })}
-                    keyboardType="number-pad" placeholder={pe.reps.split('-')[0]} placeholderTextColor={colors.textSecondary}
+                    keyboardType="number-pad" placeholder={pe.reps === 'max' ? '' : pe.reps.split('-')[0]} placeholderTextColor={colors.textSecondary}
                     accessibilityLabel={`${t('player.reps')} ${si + 1}`}
                   />
                   <Pressable

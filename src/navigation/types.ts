@@ -10,7 +10,7 @@ export type TabParamList = {
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
   WorkoutPlayer: { programId: string; dayIndex: number };
-  WorkoutBuilder: undefined;
+  WorkoutBuilder: { programId?: string } | undefined;
   SessionReport: { sessionId: string };
   EditProfile: undefined;
 };

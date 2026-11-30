@@ -10,7 +10,20 @@ export type HealthIssue = 'lower_back' | 'knees' | 'shoulders' | 'hypertension' 
 
 export type MuscleGroup =
   | 'chest' | 'back' | 'lowerBack' | 'shoulders' | 'biceps' | 'triceps'
-  | 'forearms' | 'quads' | 'hamstrings' | 'glutes' | 'calves' | 'abs';
+  | 'forearms' | 'quads' | 'hamstrings' | 'glutes' | 'calves' | 'abs' | 'adductors';
+
+export const MUSCLE_GROUPS: MuscleGroup[] = [
+  'chest', 'back', 'lowerBack', 'shoulders', 'biceps', 'triceps', 'forearms',
+  'quads', 'hamstrings', 'glutes', 'adductors', 'calves', 'abs',
+];
+
+/** Власна вправа користувача (без анімації) */
+export interface CustomExercise {
+  id: string; // cx_...
+  name: string;
+  muscles: MuscleGroup[];
+  notes: string;
+}
 
 export interface UserProfile {
   name: string;
@@ -41,8 +54,13 @@ export interface Macros {
 export interface PlannedExercise {
   exerciseId: string;
   sets: number;
+  /** '8-12', '10' або 'max' (до відмови) */
   reps: string;
+  /** min — для кардіо (reps = хвилини) */
+  unit?: 'reps' | 'min';
   restSec: number;
+  /** Рівноцінні заміни (показуються під вправою) */
+  altIds?: string[];
   /** id вправи, яку замінено через протипоказання або рівень */
   substitutedFrom?: string;
   substitutionReason?: HealthIssue | 'level';

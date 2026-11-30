@@ -1,45 +1,46 @@
-import type { AnimationSpec, Prop } from '../components/mannequin/model';
-import type { FitnessLevel, HealthIssue, Localized, LocalizedList, MuscleGroup } from '../types';
+import type { AnimationSpec } from '../components/mannequin/model';
+import type { CustomExercise, FitnessLevel, HealthIssue, Localized, LocalizedList, MuscleGroup } from '../types';
+import { EXTRA_EXERCISES } from './exercisesExtra';
+import { flatBench, midfootGuide, seat } from './scene';
 
 export const EXERCISE_IDS = [
-  'bench_press', 'machine_chest_press', 'incline_press', 'pec_deck', 'dips',
-  'lat_pulldown', 'seated_row', 'hyperextension',
-  'squat', 'leg_press', 'leg_extension', 'leg_curl', 'romanian_deadlift', 'calf_raise',
-  'lateral_raise', 'rear_delt_fly', 'bicep_curl', 'triceps_pushdown', 'wrist_curl', 'crunch',
+  // груди
+  'bench_press', 'machine_chest_press', 'incline_press', 'incline_dumbbell_press', 'pec_deck', 'dips', 'push_up',
+  // спина
+  'lat_pulldown', 'pull_up', 'seated_row', 'bent_over_row', 'hyperextension', 'deadlift',
+  // ноги
+  'squat', 'hack_squat', 'goblet_squat', 'leg_press', 'lunge', 'bulgarian_split_squat',
+  'leg_extension', 'leg_curl', 'romanian_deadlift', 'hip_adduction', 'hip_abduction',
+  'calf_raise', 'seated_calf_raise',
+  // плечі
+  'overhead_press', 'lateral_raise', 'upright_row', 'rear_delt_fly',
+  // руки
+  'bicep_curl', 'preacher_curl', 'triceps_pushdown', 'french_press', 'wrist_curl',
+  // прес і кардіо
+  'crunch', 'machine_crunch', 'cardio',
 ] as const;
 export type ExerciseId = (typeof EXERCISE_IDS)[number];
 
 export interface Exercise {
-  id: ExerciseId;
+  id: string;
   name: Localized;
   muscles: MuscleGroup[];
-  category: 'compound' | 'isolation';
+  category: 'compound' | 'isolation' | 'cardio';
   minLevel: FitnessLevel;
   contraindications: HealthIssue[];
   safeAlternativeId: ExerciseId | null;
   technique: LocalizedList;
   health: LocalizedList;
-  animation: AnimationSpec;
+  /** Відсутня у власних вправ користувача */
+  animation?: AnimationSpec;
+  isCustom?: boolean;
 }
 
-/* --------------------------- спільні елементи сцени --------------------------- */
-
-const flatBench = (x0: number, x1: number, top: number): Prop[] => [
-  { kind: 'poly', points: [[x0, top], [x1, top], [x1, top - 0.04], [x0, top - 0.04]] },
-  { kind: 'line', points: [[x0 + 0.06, top - 0.04], [x0 + 0.06, 0]], width: 0.02 },
-  { kind: 'line', points: [[x1 - 0.06, top - 0.04], [x1 - 0.06, 0]], width: 0.02 },
-];
-
-const seat = (x0: number, x1: number, top: number, postX: number): Prop[] => [
-  { kind: 'poly', points: [[x0, top], [x1, top], [x1, top - 0.04], [x0, top - 0.04]] },
-  { kind: 'line', points: [[postX, top - 0.04], [postX, 0]], width: 0.025 },
-];
-
-const midfootGuide: Prop = { kind: 'guide', x: 0.03, from: 0, to: 1.1 };
+export type BuiltInExercise = Exercise & { id: ExerciseId; animation: AnimationSpec };
 
 /* ------------------------------------ база ------------------------------------ */
 
-export const EXERCISES: Record<ExerciseId, Exercise> = {
+const BASE_EXERCISES = {
   bench_press: {
     id: 'bench_press',
     name: { uk: 'Жим штанги лежачи', en: 'Barbell bench press' },
@@ -498,7 +499,7 @@ export const EXERCISES: Record<ExerciseId, Exercise> = {
         { rootX: -0.05, rootY: 0.22, torso: 240, foot: 225, footX: 0.134, footY: 0.404, upperArm: 60, forearm: 100 },
         { rootX: -0.05, rootY: 0.22, torso: 240, foot: 225, footX: 0.282, footY: 0.552, upperArm: 60, forearm: 100 },
       ],
-      equipment: [{ type: 'footPlate', angle: 225, length: 0.32 }],
+      equipment: [{ type: 'footPlate', length: 0.32 }],
       props: [
         { kind: 'poly', points: [[-0.072, 0.181], [-0.392, 0.366], [-0.41, 0.336], [-0.09, 0.151]] },
         { kind: 'line', points: [[-0.1, 0.15], [-0.1, 0]], width: 0.025 },
@@ -951,10 +952,34 @@ export const EXERCISES: Record<ExerciseId, Exercise> = {
       durationMs: 1000, holdMs: 400,
     },
   },
-};
+} satisfies Record<string, BuiltInExercise>;
 
-export const EXERCISE_LIST: Exercise[] = EXERCISE_IDS.map((id) => EXERCISES[id]);
+export const EXERCISES = { ...BASE_EXERCISES, ...EXTRA_EXERCISES } as Record<ExerciseId, BuiltInExercise>;
+
+export const EXERCISE_LIST: BuiltInExercise[] = EXERCISE_IDS.map((id) => EXERCISES[id]).filter(Boolean);
+
+if (__DEV__) {
+  const missing = EXERCISE_IDS.filter((id) => !EXERCISES[id]);
+  if (missing.length) console.warn('[exercises] missing definitions:', missing);
+}
 
 export function getExercise(id: string): Exercise | undefined {
   return (EXERCISES as Record<string, Exercise>)[id];
+}
+
+/** Власна вправа → загальний формат (без анімації, з нотатками як «технікою») */
+export function customToExercise(c: CustomExercise): Exercise {
+  const notes = c.notes ? [c.notes] : [];
+  return {
+    id: c.id,
+    name: { uk: c.name, en: c.name },
+    muscles: c.muscles,
+    category: 'isolation',
+    minLevel: 'beginner',
+    contraindications: [],
+    safeAlternativeId: null,
+    technique: { uk: notes, en: notes },
+    health: { uk: [], en: [] },
+    isCustom: true,
+  };
 }

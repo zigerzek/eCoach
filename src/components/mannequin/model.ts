@@ -27,6 +27,8 @@ export const SEG = {
 export const POSE_FIELDS = [
   'rootX', 'rootY', 'torso', 'neck', 'thigh', 'shin', 'foot',
   'upperArm', 'forearm', 'hand', 'armScale', 'handX', 'handY', 'footX', 'footY',
+  // друга (дальня) нога — для випадів, болгарських присідань, ходьби
+  'thigh2', 'shin2', 'foot2', 'foot2X', 'foot2Y',
 ] as const;
 export type PoseField = (typeof POSE_FIELDS)[number];
 export type Pose = Record<PoseField, number>;
@@ -35,6 +37,7 @@ export const POSE_SIZE = POSE_FIELDS.length;
 export const DEFAULT_POSE: Pose = {
   rootX: 0, rootY: 0.045, torso: 180, neck: 0, thigh: 0, shin: 0, foot: 78,
   upperArm: 0, forearm: 0, hand: 0, armScale: 1, handX: 0, handY: 0, footX: 0, footY: 0,
+  thigh2: 0, shin2: 0, foot2: 78, foot2X: 0, foot2Y: 0,
 };
 
 export type Point = [number, number];
@@ -44,8 +47,9 @@ export type Equipment =
   | { type: 'dumbbell' }
   | { type: 'handle' }
   | { type: 'cable'; anchor: Point }
-  | { type: 'pad'; at: 'ankle' }
-  | { type: 'footPlate'; angle: number; length: number };
+  | { type: 'pad'; at: 'ankle' | 'knee' }
+  /** Платформа під підошвою (жим ногами): завжди лежить зовні стопи, перпендикулярно до руху */
+  | { type: 'footPlate'; length: number };
 
 export type Prop =
   | { kind: 'poly'; points: Point[] }
@@ -60,8 +64,11 @@ export interface AnimationSpec {
   armMode: 'abs' | 'rel' | 'ik';
   /** ik — стопа в (footX, footY), коліно розраховується (для жиму ногами, лежачих вправ) */
   legMode: 'fk' | 'ik';
+  /** Друга нога: fk — кути thigh2/shin2; ik — стопа в (foot2X, foot2Y) */
+  leg2?: 'fk' | 'ik';
   elbowSign?: 1 | -1;
   kneeSign?: 1 | -1;
+  knee2Sign?: 1 | -1;
   showHand?: boolean;
   thighScale?: number;
   camX?: number;
@@ -93,8 +100,10 @@ export interface CompiledSpec {
   anchorAnkle: boolean;
   armMode: 0 | 1 | 2; // abs, rel, ik
   legIk: boolean;
+  leg2: 0 | 1 | 2; // none, fk, ik
   elbowSign: number;
   kneeSign: number;
+  knee2Sign: number;
   thighScale: number;
   camX: number;
   camY: number;
@@ -108,8 +117,10 @@ export function compileSpec(spec: AnimationSpec): CompiledSpec {
     anchorAnkle: spec.anchor === 'ankle',
     armMode: spec.armMode === 'abs' ? 0 : spec.armMode === 'rel' ? 1 : 2,
     legIk: spec.legMode === 'ik',
+    leg2: spec.leg2 === 'fk' ? 1 : spec.leg2 === 'ik' ? 2 : 0,
     elbowSign: spec.elbowSign ?? 1,
     kneeSign: spec.kneeSign ?? 1,
+    knee2Sign: spec.knee2Sign ?? 1,
     thighScale: spec.thighScale ?? 1,
     camX: spec.camX ?? 0,
     camY: spec.camY ?? 0,
@@ -170,7 +181,10 @@ function ik2(
 export function solveJoints(c: CompiledSpec, t: number): Joints {
   'worklet';
   const p = interpolatePose(c.poses, t);
-  const [rootX, rootY, torsoA, neckA, thighA, shinA, footA, upperA, foreA, handA, armScale, handX, handY, footX, footY] = p;
+  const [
+    rootX, rootY, torsoA, neckA, thighA, shinA, footA, upperA, foreA, handA, armScale, handX, handY, footX, footY,
+    thigh2A, shin2A, foot2A, foot2X, foot2Y,
+  ] = p;
   const dx = (deg: number) => Math.sin(deg * RAD);
   const dy = (deg: number) => -Math.cos(deg * RAD);
   const thighL = SEG.thigh * c.thighScale;
@@ -197,6 +211,20 @@ export function solveJoints(c: CompiledSpec, t: number): Joints {
   const toeY = ankleY + footLen * dy(footA);
   const heelX = ankleX + (front ? 0 : SEG.heel * dx(footA - 135));
   const heelY = ankleY + (front ? -0.03 : SEG.heel * dy(footA - 135));
+
+  // Друга нога (завжди від таза)
+  let knee2X = hipX, knee2Y = hipY, ankle2X = hipX, ankle2Y = hipY;
+  if (c.leg2 === 1) {
+    knee2X = hipX + thighL * dx(thigh2A); knee2Y = hipY + thighL * dy(thigh2A);
+    ankle2X = knee2X + SEG.shin * dx(shin2A); ankle2Y = knee2Y + SEG.shin * dy(shin2A);
+  } else if (c.leg2 === 2) {
+    const r2 = ik2(hipX, hipY, foot2X, foot2Y, thighL, SEG.shin, c.knee2Sign);
+    knee2X = r2[0]; knee2Y = r2[1]; ankle2X = r2[2]; ankle2Y = r2[3];
+  }
+  const toe2X = ankle2X + SEG.foot * dx(foot2A);
+  const toe2Y = ankle2Y + SEG.foot * dy(foot2A);
+  const heel2X = ankle2X + SEG.heel * dx(foot2A - 135);
+  const heel2Y = ankle2Y + SEG.heel * dy(foot2A - 135);
 
   const shX = hipX + SEG.torso * dx(torsoA);
   const shY = hipY + SEG.torso * dy(torsoA);
@@ -235,6 +263,7 @@ export function solveJoints(c: CompiledSpec, t: number): Joints {
     toe: [toeX + lat, toeY], heel: [heelX + lat, heelY],
     shoulder: [shX, shY], shoulderL: [sx, sy], neck: [neckX, neckY], head: [headX, headY],
     elbow: [elbowX, elbowY], hand: [handPX, handPY], grip: [gripX, gripY], bar: [barX, barY],
+    knee2: [knee2X, knee2Y], ankle2: [ankle2X, ankle2Y], toe2: [toe2X, toe2Y], heel2: [heel2X, heel2Y],
   };
 
   const out: Joints = { cx: 120 + (hipX - c.camX) * SCALE, progress: t };
@@ -275,6 +304,7 @@ export const MUSCLE_OVERLAYS: Record<Exclude<MuscleGroup, 'shoulders'>, MuscleOv
   biceps: { from: 'shoulderL', to: 'elbow', t0: 0.2, t1: 0.85, offset: 3, width: 5, limb: true },
   triceps: { from: 'shoulderL', to: 'elbow', t0: 0.15, t1: 0.85, offset: -3, width: 5, limb: true },
   forearms: { from: 'elbow', to: 'hand', t0: 0.1, t1: 0.9, offset: 0, width: 5, limb: true },
+  adductors: { from: 'hipL', to: 'knee', t0: 0.1, t1: 0.85, offset: 0, width: 5, limb: true },
 };
 
 export function overlayLine(j: Joints, o: MuscleOverlay, front: boolean, mirror: boolean): number[] {

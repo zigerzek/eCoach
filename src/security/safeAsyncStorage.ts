@@ -9,6 +9,7 @@ import type { z } from 'zod';
 export const STORAGE_KEYS = {
   sessions: 'ecoach.sessions.v1',
   programs: 'ecoach.programs.v1',
+  customExercises: 'ecoach.customexercises.v1',
   water: 'ecoach.water.v1',
   prefs: 'ecoach.prefs.v1',
 } as const;
