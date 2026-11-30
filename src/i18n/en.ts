@@ -113,7 +113,8 @@ export const en: TranslationShape = {
     title: 'Progress', calendar: 'Workout calendar', total: 'Total workouts', month: 'This month',
     streak: 'Weeks in a row', perWeek: 'Per week (4 wks)', weight: 'Body weight',
     logWeight: 'Log weight', weightPlaceholder: 'Weight today, kg', change: 'Change: {{value}} kg',
-    noWeight: 'Log your weight to see the trend', tapDay: 'Tap a day with a dumbbell to open the report',
+    noWeight: 'Log your weight at least weekly to see the trend chart',
+    current: 'Current weight', updated: 'updated {{date}}', entries: 'entries: {{count}}', tapDay: 'Tap a day with a dumbbell to open the report',
   },
   coach: {
     title: 'AI Coach', placeholder: 'Ask about technique, nutrition, recovery…',
@@ -151,7 +152,10 @@ export const en: TranslationShape = {
     demoActivate: 'Demo: Activate PRO', demoReset: 'Demo: Reset PRO',
     wipe: 'Delete all data', wipeConfirm: 'Delete profile, history and settings? This cannot be undone.',
     age: 'Age', height: 'Height', weight: 'Weight', goal: 'Goal', level: 'Level', health: 'Health',
-    activity: 'Activity',
+    activity: 'Activity', name: 'Name', sex: 'Sex',
+    tapToEdit: 'Tap a field to change just that one',
+    editAll: 'Retake the questionnaire',
+    macrosHint: 'Calories, macros and your workout program will update automatically.',
   },
   lock: { title: 'eCoach is locked', subtitle: 'Verify your identity to open medical data', unlock: 'Unlock', prompt: 'Sign in to eCoach' },
   errorBoundary: {

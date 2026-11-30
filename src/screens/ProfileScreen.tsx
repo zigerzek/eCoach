@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Crown, Globe, Pencil, ShieldCheck, Trash } from 'lucide-react-native';
+import { ChevronRight, Crown, Globe, RotateCcw, ShieldCheck, Trash } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '../components/BrandLogo';
+import { ProfileFieldModal, type ProfileField } from '../components/ProfileFieldModal';
 import { Badge, Button, Card, Chip } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
 import { authenticate, getBiometricAvailability } from '../security/biometric';
@@ -29,6 +30,7 @@ export function ProfileScreen() {
   const { language, setLanguage, biometricEnabled, setBiometric } = useSettingsStore();
   const { isPro, aiRequestsUsed, setPro, load: reloadSubscription } = useSubscriptionStore();
   const [bioError, setBioError] = useState<string | null>(null);
+  const [editField, setEditField] = useState<ProfileField | null>(null);
 
   if (!profile) return null;
 
@@ -61,13 +63,17 @@ export function ProfileScreen() {
     ]);
   };
 
-  const rows: [string, string][] = [
-    [t('profile.age'), `${profile.age} ${t('common.years')}`],
-    [t('profile.height'), `${profile.heightCm} ${t('common.cm')}`],
-    [t('profile.weight'), `${profile.weightKg} ${t('common.kg')}`],
-    [t('profile.activity'), t(`enums.activity.${profile.activity}`)],
-    [t('profile.level'), t(`enums.level.${profile.level}`)],
-    [t('profile.goal'), t(`enums.goal.${profile.goal}`)],
+  const rows: [ProfileField, string, string][] = [
+    ['name', t('profile.name'), profile.name],
+    ['sex', t('profile.sex'), t(`enums.sex.${profile.sex}`)],
+    ['age', t('profile.age'), `${profile.age} ${t('common.years')}`],
+    ['heightCm', t('profile.height'), `${profile.heightCm} ${t('common.cm')}`],
+    ['weightKg', t('profile.weight'), `${profile.weightKg} ${t('common.kg')}`],
+    ['activity', t('profile.activity'), t(`enums.activity.${profile.activity}`)],
+    ['level', t('profile.level'), t(`enums.level.${profile.level}`)],
+    ['goal', t('profile.goal'), t(`enums.goal.${profile.goal}`)],
+    ['healthIssues', t('profile.health'),
+      profile.healthIssues.length ? profile.healthIssues.map((h) => t(`enums.health.${h}`)).join(', ') : t('onboarding.noIssues')],
   ];
 
   return (
@@ -83,21 +89,23 @@ export function ProfileScreen() {
         </View>
 
         <Text style={styles.section}>{t('profile.data')}</Text>
-        <Card>
-          {rows.map(([k, v]) => (
-            <View key={k} style={styles.row}>
+        <Text style={styles.tapHint}>{t('profile.tapToEdit')}</Text>
+        <Card style={{ paddingVertical: spacing.xs }}>
+          {rows.map(([field, k, v], i) => (
+            <Pressable
+              key={field}
+              onPress={() => setEditField(field)}
+              style={({ pressed }) => [styles.row, i === rows.length - 1 && { borderBottomWidth: 0 }, pressed && styles.rowPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`${k}: ${v}`}
+            >
               <Text style={styles.rowKey}>{k}</Text>
-              <Text style={styles.rowVal}>{v}</Text>
-            </View>
+              <Text style={styles.rowVal} numberOfLines={2}>{v}</Text>
+              <ChevronRight size={18} color={colors.textSecondary} />
+            </Pressable>
           ))}
-          <View style={[styles.row, { borderBottomWidth: 0 }]}>
-            <Text style={styles.rowKey}>{t('profile.health')}</Text>
-            <Text style={[styles.rowVal, { flex: 1, textAlign: 'right' }]}>
-              {profile.healthIssues.length ? profile.healthIssues.map((h) => t(`enums.health.${h}`)).join(', ') : t('onboarding.noIssues')}
-            </Text>
-          </View>
-          <Button title={t('profile.edit')} variant="secondary" icon={<Pencil size={16} color={colors.text} />} onPress={() => navigation.navigate('EditProfile')} style={{ marginTop: spacing.md }} />
         </Card>
+        <Button title={t('profile.editAll')} variant="ghost" icon={<RotateCcw size={16} color={colors.accent} />} onPress={() => navigation.navigate('EditProfile')} style={{ marginTop: spacing.xs }} />
 
         <Text style={styles.section}>{t('profile.language')}</Text>
         <Card style={styles.langRow}>
@@ -142,6 +150,7 @@ export function ProfileScreen() {
 
         <Button title={t('profile.wipe')} variant="danger" icon={<Trash size={16} color={colors.danger} />} onPress={wipe} style={{ marginTop: spacing.xl }} />
       </ScrollView>
+      <ProfileFieldModal field={editField} onClose={() => setEditField(null)} />
     </SafeAreaView>
   );
 }
@@ -153,9 +162,11 @@ const styles = StyleSheet.create({
   name: { fontSize: 24, fontWeight: '900', color: colors.text },
   sub: { color: colors.textSecondary },
   section: { fontSize: 15, fontWeight: '800', color: colors.textSecondary, marginTop: spacing.xl, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 0.5 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  rowPressed: { opacity: 0.6 },
   rowKey: { color: colors.textSecondary },
-  rowVal: { color: colors.text, fontWeight: '700' },
+  rowVal: { flex: 1, color: colors.text, fontWeight: '700', textAlign: 'right' },
+  tapHint: { color: colors.textSecondary, fontSize: 13, marginBottom: spacing.sm, marginTop: -4 },
   langRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   switchTitle: { fontWeight: '700', color: colors.text, fontSize: 15 },

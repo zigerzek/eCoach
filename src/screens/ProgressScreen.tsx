@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Calendar, type DateData } from 'react-native-calendars';
 import Svg, { Circle, Polyline } from 'react-native-svg';
-import { Dumbbell } from 'lucide-react-native';
+import { Dumbbell, Scale, TrendingDown, TrendingUp } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, Field } from '../components/ui';
+import { Button, Card } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
 import { firstErrorCode, LIMITS, weightInputSchema } from '../security/validation';
 import { useProfileStore } from '../store/profileStore';
@@ -56,6 +56,7 @@ export function ProgressScreen() {
   const lang = useSettingsStore((s) => s.language);
   const sessions = useWorkoutStore((s) => s.sessions);
   const weightLog = useProfileStore((s) => s.weightLog);
+  const profileWeight = useProfileStore((s) => s.profile?.weightKg);
   const logWeight = useProfileStore((s) => s.logWeight);
   const [weight, setWeight] = useState('');
   const [weightError, setWeightError] = useState<string | undefined>();
@@ -106,12 +107,62 @@ export function ProgressScreen() {
   const first = weightLog[0];
   const last = weightLog[weightLog.length - 1];
   const change = first && last ? +(last.weightKg - first.weightKg).toFixed(1) : 0;
+  const current = last?.weightKg ?? profileWeight;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t('progress.title')}</Text>
+
+        {/* Вага тіла — одразу під заголовком, щоб не губилася внизу */}
+        <Card dark style={styles.weightCard}>
+          <View style={styles.weightTop}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.weightLabelRow}>
+                <Scale size={16} color={colors.heroMuted} />
+                <Text style={styles.weightLabel}>{t('progress.current')}</Text>
+              </View>
+              <Text style={styles.weightBig}>
+                {current ?? '—'} <Text style={styles.weightUnit}>{t('common.kg')}</Text>
+              </Text>
+              {last ? <Text style={styles.weightDate}>{t('progress.updated', { date: formatDate(last.date) })}</Text> : null}
+            </View>
+            {weightLog.length >= 2 ? (
+              <View style={[styles.changePill, { backgroundColor: change <= 0 ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)' }]}>
+                {change <= 0 ? <TrendingDown size={16} color={colors.success} /> : <TrendingUp size={16} color={colors.warning} />}
+                <Text style={[styles.changeText, { color: change <= 0 ? colors.success : colors.warning }]}>
+                  {change > 0 ? `+${change}` : change} {t('common.kg')}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {weightLog.length >= 2 ? (
+            <View style={styles.chartBox}>
+              <WeightChart values={weightLog.slice(-30).map((e) => e.weightKg)} />
+              <Text style={styles.chartMeta}>{t('progress.entries', { count: weightLog.length })}</Text>
+            </View>
+          ) : (
+            <Text style={styles.weightHint}>{t('progress.noWeight')}</Text>
+          )}
+
+          <View style={styles.weightRow}>
+            <TextInput
+              style={[styles.weightInput, !!weightError && styles.weightInputError]}
+              value={weight}
+              onChangeText={(v) => { setWeight(v); setWeightError(undefined); }}
+              placeholder={t('progress.weightPlaceholder')}
+              placeholderTextColor={colors.heroMuted}
+              keyboardType="decimal-pad"
+              maxLength={6}
+              onSubmitEditing={() => void submitWeight()}
+              accessibilityLabel={t('progress.weightPlaceholder')}
+            />
+            <Button title={t('progress.logWeight')} onPress={submitWeight} style={styles.weightBtn} />
+          </View>
+          {weightError ? <Text style={styles.weightError}>{weightError}</Text> : null}
+        </Card>
 
         <View style={styles.statsGrid}>
           <StatTile label={t('progress.total')} value={String(stats.total)} />
@@ -134,34 +185,14 @@ export function ProgressScreen() {
         </Card>
         <Text style={styles.hint}>{t('progress.tapDay')}</Text>
 
-        <Text style={styles.section}>{t('progress.weight')}</Text>
-        <Card>
-          {weightLog.length >= 2 ? (
-            <>
-              <WeightChart values={weightLog.slice(-30).map((e) => e.weightKg)} />
-              <Text style={[styles.change, { color: change <= 0 ? colors.success : colors.warning }]}>
-                {t('progress.change', { value: change > 0 ? `+${change}` : change })}
-              </Text>
-            </>
-          ) : (
-            <Text style={styles.hint}>{t('progress.noWeight')}</Text>
-          )}
-          {last ? <Text style={styles.lastWeight}>{last.weightKg} {t('common.kg')} · {last.date}</Text> : null}
-          <View style={styles.weightRow}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Field
-                label={t('progress.weightPlaceholder')} value={weight} onChangeText={setWeight}
-                keyboardType="decimal-pad" maxLength={6} error={weightError}
-              />
-            </View>
-            <Button title={t('progress.logWeight')} onPress={submitWeight} style={{ marginTop: 22 }} />
-          </View>
-        </Card>
       </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
+/** 2026-11-30 → 30.11.2026 */
+const formatDate = (iso: string) => iso.split('-').reverse().join('.');
 
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
@@ -184,8 +215,8 @@ function WeightChart({ values }: { values: number[] }) {
   const lastPt = pts[pts.length - 1];
   return (
     <Svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`}>
-      <Polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={colors.accent} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-      <Circle cx={lastPt[0]} cy={lastPt[1]} r={5} fill={colors.accent} />
+      <Polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="#60A5FA" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+      <Circle cx={lastPt[0]} cy={lastPt[1]} r={5} fill={colors.white} stroke="#60A5FA" strokeWidth={3} />
     </Svg>
   );
 }
@@ -208,7 +239,21 @@ const styles = StyleSheet.create({
   dayText: { color: colors.text, fontWeight: '600' },
   dayTextDisabled: { color: '#CBD5E1' },
   dayTextDone: { color: colors.accent, fontWeight: '800' },
-  change: { fontWeight: '800', marginTop: spacing.sm },
-  lastWeight: { color: colors.textSecondary, marginTop: 4 },
-  weightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md },
+  weightCard: { padding: spacing.xl, marginBottom: spacing.lg },
+  weightTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  weightLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  weightLabel: { color: colors.heroMuted, fontWeight: '600' },
+  weightBig: { color: colors.white, fontSize: 40, fontWeight: '900', marginTop: 4 },
+  weightUnit: { fontSize: 18, color: colors.heroMuted, fontWeight: '700' },
+  weightDate: { color: colors.heroMuted, fontSize: 13, marginTop: 2 },
+  changePill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
+  changeText: { fontWeight: '800' },
+  chartBox: { marginTop: spacing.md, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: radius.md, padding: spacing.sm },
+  chartMeta: { color: colors.heroMuted, fontSize: 12, textAlign: 'right', marginTop: 2 },
+  weightHint: { color: colors.heroMuted, fontSize: 13, marginTop: spacing.md, lineHeight: 19 },
+  weightRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm, marginTop: spacing.lg },
+  weightInput: { flex: 1, minWidth: 0, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent', color: colors.white, fontSize: 16, fontWeight: '700', paddingHorizontal: spacing.md, paddingVertical: 12 },
+  weightInputError: { borderColor: colors.danger },
+  weightBtn: { paddingHorizontal: spacing.lg },
+  weightError: { color: '#FCA5A5', marginTop: spacing.sm, fontSize: 13 },
 });
