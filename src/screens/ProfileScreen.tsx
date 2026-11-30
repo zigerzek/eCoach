@@ -52,7 +52,6 @@ export function ProfileScreen() {
       clearProfile();
     };
     if (Platform.OS === 'web') {
-      // eslint-disable-next-line no-alert
       if (globalThis.confirm?.(t('profile.wipeConfirm'))) void doWipe();
       return;
     }

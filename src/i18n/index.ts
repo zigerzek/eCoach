@@ -1,11 +1,14 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { applyCalendarLocale } from './calendarLocale';
 import { en } from './en';
 import { uk } from './uk';
 import type { Language } from '../types';
 
 export const SUPPORTED_LANGUAGES: Language[] = ['uk', 'en'];
 
+// Методи викликаються саме на екземплярі i18n (іменований `use` конфліктує з правилом React-хуків)
+// eslint-disable-next-line import/no-named-as-default-member
 void i18n.use(initReactI18next).init({
   resources: { uk: { translation: uk }, en: { translation: en } },
   lng: 'uk',
@@ -15,6 +18,8 @@ void i18n.use(initReactI18next).init({
 });
 
 export function setAppLanguage(lang: Language) {
+  applyCalendarLocale(lang);
+  // eslint-disable-next-line import/no-named-as-default-member
   void i18n.changeLanguage(lang);
 }
 

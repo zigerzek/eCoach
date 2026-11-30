@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -38,13 +38,12 @@ export function DashboardScreen() {
   const [paywall, setPaywall] = useState(false);
 
   const program = programs.find((p) => p.id === programId) ?? programs[0];
-  useEffect(() => {
-    if (program && dayIndex >= program.days.length) setDayIndex(0);
-  }, [program, dayIndex]);
 
   if (!profile || !program) return null;
   const macros = calculateMacros(profile);
-  const day = program.days[Math.min(dayIndex, program.days.length - 1)];
+  // Індекс дня обмежуємо під час рендеру, без ефекту (програма могла змінитися)
+  const activeDay = dayIndex < program.days.length ? dayIndex : 0;
+  const day = program.days[activeDay];
   const waterPct = Math.min(1, water.ml / macros.waterMl);
 
   const confirmDelete = (id: string, name: string) => {
@@ -54,7 +53,6 @@ export function DashboardScreen() {
     };
     const message = t('dashboard.deleteProgram', { name });
     if (Platform.OS === 'web') {
-      // eslint-disable-next-line no-alert
       if (globalThis.confirm?.(message)) doDelete();
       return;
     }
@@ -135,8 +133,8 @@ export function DashboardScreen() {
         {program.days.length > 1 ? (
           <View style={styles.dayRow}>
             {program.days.map((d, i) => (
-              <Pressable key={d.id} onPress={() => setDayIndex(i)} style={[styles.dayBtn, i === dayIndex && styles.dayBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: i === dayIndex }}>
-                <Text style={[styles.dayText, i === dayIndex && styles.dayTextActive]}>{t('dashboard.dayN', { n: i + 1 })}</Text>
+              <Pressable key={d.id} onPress={() => setDayIndex(i)} style={[styles.dayBtn, i === activeDay && styles.dayBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: i === activeDay }}>
+                <Text style={[styles.dayText, i === activeDay && styles.dayTextActive]}>{t('dashboard.dayN', { n: i + 1 })}</Text>
               </Pressable>
             ))}
           </View>
@@ -186,7 +184,7 @@ export function DashboardScreen() {
         <Button
           title={t('dashboard.startWorkout')}
           icon={<Play size={18} color={colors.white} />}
-          onPress={() => navigation.navigate('WorkoutPlayer', { programId: program.id, dayIndex })}
+          onPress={() => navigation.navigate('WorkoutPlayer', { programId: program.id, dayIndex: activeDay })}
           style={{ marginTop: spacing.md }}
         />
       </ScrollView>

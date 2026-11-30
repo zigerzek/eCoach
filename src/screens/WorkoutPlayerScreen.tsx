@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -23,7 +23,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'WorkoutPlayer'>;
 
 function confirmAction(message: string, okLabel: string, cancelLabel: string, onOk: () => void) {
   if (Platform.OS === 'web') {
-    // eslint-disable-next-line no-alert
     if (globalThis.confirm?.(message)) onOk();
     return;
   }
@@ -44,8 +43,8 @@ export function WorkoutPlayerScreen() {
   const program = programs.find((p) => p.id === params.programId);
   const day = program?.days[params.dayIndex];
 
-  const startedAt = useRef(new Date());
-  const [now, setNow] = useState(Date.now());
+  const [startedAt] = useState(() => new Date());
+  const [now, setNow] = useState(() => Date.now());
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [helpId, setHelpId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,9 +59,6 @@ export function WorkoutPlayerScreen() {
   }, []);
 
   const restLeft = restEndsAt ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : 0;
-  useEffect(() => {
-    if (restEndsAt && restLeft === 0) setRestEndsAt(null);
-  }, [restLeft, restEndsAt]);
 
   const totals = useMemo(() => {
     const all = drafts.flat();
@@ -105,9 +101,9 @@ export function WorkoutPlayerScreen() {
 
     const session: WorkoutSession = {
       id: makeId('ses'),
-      date: toIsoDate(startedAt.current),
-      startedAt: startedAt.current.toISOString(),
-      durationSec: Math.round((Date.now() - startedAt.current.getTime()) / 1000),
+      date: toIsoDate(startedAt),
+      startedAt: startedAt.toISOString(),
+      durationSec: Math.round((Date.now() - startedAt.getTime()) / 1000),
       programName: program.name.slice(0, 60),
       dayTitle: day.title.slice(0, 60),
       exercises,
@@ -127,7 +123,7 @@ export function WorkoutPlayerScreen() {
     }
   };
 
-  const elapsed = Math.round((now - startedAt.current.getTime()) / 1000);
+  const elapsed = Math.round((now - startedAt.getTime()) / 1000);
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -139,7 +135,7 @@ export function WorkoutPlayerScreen() {
         <Text style={styles.elapsed}>{formatDuration(elapsed)}</Text>
       </View>
 
-      {restEndsAt ? (
+      {restLeft > 0 ? (
         <View style={styles.rest}>
           <Timer size={20} color={colors.white} />
           <Text style={styles.restText}>{t('player.rest')}: {formatDuration(restLeft)}</Text>
@@ -149,6 +145,7 @@ export function WorkoutPlayerScreen() {
         </View>
       ) : null}
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {day.exercises.map((pe, ei) => {
@@ -200,6 +197,7 @@ export function WorkoutPlayerScreen() {
           );
         })}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <View style={styles.footer}>
         <Button

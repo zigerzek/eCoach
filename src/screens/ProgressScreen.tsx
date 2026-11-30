@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Calendar, LocaleConfig, type DateData } from 'react-native-calendars';
+import { Calendar, type DateData } from 'react-native-calendars';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Dumbbell } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
@@ -16,15 +16,6 @@ import { useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import type { WorkoutSession } from '../types';
 import { parseIsoDate, toIsoDate, weekStart } from '../utils/date';
-
-LocaleConfig.locales.uk = {
-  monthNames: ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'],
-  monthNamesShort: ['Січ', 'Лют', 'Бер', 'Кві', 'Тра', 'Чер', 'Лип', 'Сер', 'Вер', 'Жов', 'Лис', 'Гру'],
-  dayNames: ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота'],
-  dayNamesShort: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
-  today: 'Сьогодні',
-};
-LocaleConfig.locales.en = LocaleConfig.locales[''];
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -68,8 +59,6 @@ export function ProgressScreen() {
   const logWeight = useProfileStore((s) => s.logWeight);
   const [weight, setWeight] = useState('');
   const [weightError, setWeightError] = useState<string | undefined>();
-
-  LocaleConfig.defaultLocale = lang;
 
   const byDate = useMemo(() => {
     const m = new Map<string, WorkoutSession[]>();
@@ -120,7 +109,8 @@ export function ProgressScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t('progress.title')}</Text>
 
         <View style={styles.statsGrid}>
@@ -168,6 +158,7 @@ export function ProgressScreen() {
           </View>
         </Card>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

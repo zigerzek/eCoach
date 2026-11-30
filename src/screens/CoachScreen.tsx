@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bot, Crown, Send } from 'lucide-react-native';
@@ -28,7 +28,23 @@ export function CoachScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [paywall, setPaywall] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+
+  const scrollToEnd = () => listRef.current?.scrollToEnd({ animated: true });
+
+  useEffect(() => {
+    // Коли клавіатура відкривається — ховаємо банер і прокручуємо до останнього повідомлення
+    const show = Keyboard.addListener('keyboardDidShow', () => {
+      setKeyboardOpen(true);
+      setTimeout(scrollToEnd, 50);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const left = Math.max(0, FREE_AI_REQUESTS - aiRequestsUsed);
 
@@ -64,7 +80,7 @@ export function CoachScreen() {
       setError(t('coach.error'));
     } finally {
       setLoading(false);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
+      setTimeout(scrollToEnd, 50);
     }
   };
 
@@ -85,16 +101,23 @@ export function CoachScreen() {
         </View>
         {isPro ? <Crown size={20} color={colors.warning} /> : null}
       </View>
-      <View style={{ paddingHorizontal: spacing.lg }}>
-        <AdBanner onPress={() => setPaywall(true)} />
-      </View>
+      {!keyboardOpen ? (
+        <View style={{ paddingHorizontal: spacing.lg }}>
+          <AdBanner onPress={() => setPaywall(true)} />
+        </View>
+      ) : null}
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Android у SDK 58 працює edge-to-edge: вікно не стискається під клавіатуру,
+          тому behavior="padding" потрібен на обох платформах */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <FlatList
           ref={listRef}
           data={data}
           keyExtractor={(m) => m.id}
           contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          onContentSizeChange={scrollToEnd}
           renderItem={({ item }) => (
             <View style={[styles.bubble, item.role === 'user' ? styles.user : styles.bot]}>
               {/* Текст рендериться як звичайний Text — жодного HTML/Markdown-інтерпретатора */}
