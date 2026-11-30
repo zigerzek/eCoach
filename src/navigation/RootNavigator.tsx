@@ -2,12 +2,13 @@ import React from 'react';
 import { NavigationContainer, DefaultTheme, useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Bot, CalendarDays, House, User } from 'lucide-react-native';
+import { Bot, CalendarDays, Dumbbell, House, User } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { CoachScreen } from '../screens/CoachScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
+import { ProgramsScreen } from '../screens/ProgramsScreen';
 import { ProgressScreen } from '../screens/ProgressScreen';
 import { SessionReportScreen } from '../screens/SessionReportScreen';
 import { WorkoutBuilderScreen } from '../screens/WorkoutBuilderScreen';
@@ -38,6 +39,7 @@ function Tabs() {
       }}
     >
       <Tab.Screen name="Home" component={DashboardScreen} options={{ title: t('tabs.home'), tabBarIcon: ({ color, size }) => <House color={color} size={size} /> }} />
+      <Tab.Screen name="Programs" component={ProgramsScreen} options={{ title: t('tabs.programs'), tabBarIcon: ({ color, size }) => <Dumbbell color={color} size={size} /> }} />
       <Tab.Screen name="Progress" component={ProgressScreen} options={{ title: t('tabs.progress'), tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} /> }} />
       <Tab.Screen name="Coach" component={CoachScreen} options={{ title: t('tabs.coach'), tabBarIcon: ({ color, size }) => <Bot color={color} size={size} /> }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: t('tabs.profile'), tabBarIcon: ({ color, size }) => <User color={color} size={size} /> }} />

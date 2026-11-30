@@ -9,13 +9,12 @@ import { ExercisePickerModal } from '../components/ExercisePickerModal';
 import { ProPaywallModal } from '../components/ProPaywallModal';
 import { Button, Chip, Field } from '../components/ui';
 import type { Exercise } from '../data/exercises';
-import { PROGRAM_TEMPLATES } from '../data/programs';
 import type { RootStackParamList } from '../navigation/types';
 import { firstErrorCode, programNameSchema, programSchema, repsSchema } from '../security/validation';
 import { useProfileStore } from '../store/profileStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { FREE_CUSTOM_PROGRAMS, useSubscriptionStore } from '../store/subscriptionStore';
-import { useExerciseLookup } from '../store/usePrograms';
+import { useExerciseLookup, useProgramCatalog } from '../store/usePrograms';
 import { useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import type { WorkoutProgram } from '../types';
@@ -48,6 +47,8 @@ export function WorkoutBuilderScreen() {
   const programs = useWorkoutStore((s) => s.customPrograms);
   const saveProgram = useWorkoutStore((s) => s.saveProgram);
   const lookup = useExerciseLookup();
+  // Шаблони — готові програми, вже адаптовані під дні, мету й здоров'я
+  const templates = useProgramCatalog().filter((e) => e.plan);
 
   const editing = params?.programId ? programs.find((p) => p.id === params.programId) : undefined;
   const [initial] = useState(editing);
@@ -81,21 +82,20 @@ export function WorkoutBuilderScreen() {
   };
 
   const applyTemplate = (id: string | null) => {
+    const tpl = templates.find((e) => e.program.id === id);
+    if (tpl?.locked) {
+      setPaywall(true);
+      return;
+    }
     setTemplate(id);
     setActive(0);
     setError(undefined);
-    const tpl = PROGRAM_TEMPLATES.find((p) => p.id === id);
     if (!tpl) {
       setDays([emptyDay(), emptyDay(), emptyDay()]);
       return;
     }
-    if (!name.trim()) setName(tpl.name[lang].slice(0, 40));
-    setDays(tpl.days.map((d) => ({
-      title: d.title[lang],
-      exercises: d.exercises.map((e) => ({
-        key: makeId('k'), exerciseId: e.id, sets: e.sets, reps: e.reps, ...(e.unit ? { unit: e.unit } : {}),
-      })),
-    })));
+    if (!name.trim()) setName(tpl.program.name.slice(0, 40));
+    setDays(fromProgram(tpl.program));
   };
 
   const addExercise = (ex: Exercise) => {
@@ -180,8 +180,13 @@ export function WorkoutBuilderScreen() {
               <Text style={styles.label}>{t('builder.template')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 <Chip label={t('builder.templateEmpty')} selected={template === null} onPress={() => applyTemplate(null)} />
-                {PROGRAM_TEMPLATES.map((tpl) => (
-                  <Chip key={tpl.id} label={tpl.name[lang]} selected={template === tpl.id} onPress={() => applyTemplate(tpl.id)} />
+                {templates.map((tpl) => (
+                  <Chip
+                    key={tpl.program.id}
+                    label={tpl.locked ? `${tpl.program.name} · PRO` : tpl.program.name}
+                    selected={template === tpl.program.id}
+                    onPress={() => applyTemplate(tpl.program.id)}
+                  />
                 ))}
               </ScrollView>
             </>

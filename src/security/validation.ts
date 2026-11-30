@@ -157,6 +157,12 @@ export const programSchema = z.object({
 });
 export const programsSchema = z.array(programSchema).max(50);
 
+/** Основна програма та кількість тренувань на тиждень */
+export const trainingPrefsSchema = z.object({
+  activeProgramId: safeId,
+  daysPerWeek: z.number().int().min(2).max(6),
+});
+
 const CONTROL_CHARS_ALL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 
 /** Санітизація довільного тексту від користувача (назви, нотатки) */

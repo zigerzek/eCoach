@@ -66,6 +66,13 @@ export interface PlannedExercise {
   substitutionReason?: HealthIssue | 'level';
 }
 
+export interface TrainingPrefs {
+  /** id основної програми (ai_plan, tpl_* або власна) */
+  activeProgramId: string;
+  /** Тренувань на тиждень: 2–6 */
+  daysPerWeek: number;
+}
+
 export interface WorkoutDay {
   id: string;
   title: string;

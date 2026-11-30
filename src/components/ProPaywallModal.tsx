@@ -9,7 +9,7 @@ import { Button } from './ui';
 export function ProPaywallModal({ visible, onClose, subtitle }: { visible: boolean; onClose: () => void; subtitle?: string }) {
   const { t } = useTranslation();
   const setPro = useSubscriptionStore((s) => s.setPro);
-  const features = [t('paywall.f1'), t('paywall.f2'), t('paywall.f3'), t('paywall.f4')];
+  const features = [t('paywall.f5'), t('paywall.f1'), t('paywall.f2'), t('paywall.f3'), t('paywall.f4')];
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>

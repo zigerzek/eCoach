@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { readCache, STORAGE_KEYS, writeCache } from '../security/safeAsyncStorage';
-import { customExercisesSchema, programsSchema, sessionsSchema, waterSchema } from '../security/validation';
-import type { CustomExercise, WaterState, WorkoutProgram, WorkoutSession } from '../types';
+import { DEFAULT_DAYS_PER_WEEK, FREE_PLAN_ID } from '../data/programs';
+import { customExercisesSchema, programsSchema, sessionsSchema, trainingPrefsSchema, waterSchema } from '../security/validation';
+import type { CustomExercise, TrainingPrefs, WaterState, WorkoutProgram, WorkoutSession } from '../types';
 import { toIsoDate } from '../utils/date';
 
 export const WATER_STEP_ML = 250;
@@ -11,6 +12,7 @@ interface WorkoutState {
   customPrograms: WorkoutProgram[];
   customExercises: CustomExercise[];
   water: WaterState;
+  training: TrainingPrefs;
   load: () => Promise<void>;
   addSession: (session: WorkoutSession) => Promise<void>;
   /** Створює нову програму або оновлює наявну з тим самим id */
@@ -19,26 +21,31 @@ interface WorkoutState {
   addCustomExercise: (exercise: CustomExercise) => Promise<CustomExercise>;
   deleteCustomExercise: (id: string) => Promise<void>;
   changeWater: (deltaMl: number) => Promise<void>;
+  setActiveProgram: (id: string) => Promise<void>;
+  setDaysPerWeek: (days: number) => Promise<void>;
   clear: () => void;
 }
 
 const emptyWater = (): WaterState => ({ date: toIsoDate(), ml: 0 });
+const defaultTraining = (): TrainingPrefs => ({ activeProgramId: FREE_PLAN_ID, daysPerWeek: DEFAULT_DAYS_PER_WEEK });
 
 export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   sessions: [],
   customPrograms: [],
   customExercises: [],
   water: emptyWater(),
+  training: defaultTraining(),
 
   load: async () => {
-    const [sessions, customPrograms, customExercises, water] = await Promise.all([
+    const [sessions, customPrograms, customExercises, water, training] = await Promise.all([
       readCache(STORAGE_KEYS.sessions, sessionsSchema, []),
       readCache(STORAGE_KEYS.programs, programsSchema, []),
       readCache(STORAGE_KEYS.customExercises, customExercisesSchema, []),
       readCache(STORAGE_KEYS.water, waterSchema, emptyWater()),
+      readCache(STORAGE_KEYS.training, trainingPrefsSchema, defaultTraining()),
     ]);
     // Трекер води скидається щодня
-    set({ sessions, customPrograms, customExercises, water: water.date === toIsoDate() ? water : emptyWater() });
+    set({ sessions, customPrograms, customExercises, training, water: water.date === toIsoDate() ? water : emptyWater() });
   },
 
   addSession: async (session) => {
@@ -59,6 +66,8 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
     const customPrograms = get().customPrograms.filter((p) => p.id !== id);
     await writeCache(STORAGE_KEYS.programs, programsSchema, customPrograms);
     set({ customPrograms });
+    // Видалили основну програму — повертаємося до безкоштовного плану
+    if (get().training.activeProgramId === id) await get().setActiveProgram(FREE_PLAN_ID);
   },
 
   addCustomExercise: async (exercise) => {
@@ -82,5 +91,17 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
     await writeCache(STORAGE_KEYS.water, waterSchema, water);
   },
 
-  clear: () => set({ sessions: [], customPrograms: [], customExercises: [], water: emptyWater() }),
+  setActiveProgram: async (activeProgramId) => {
+    const training = trainingPrefsSchema.parse({ ...get().training, activeProgramId });
+    set({ training });
+    await writeCache(STORAGE_KEYS.training, trainingPrefsSchema, training);
+  },
+
+  setDaysPerWeek: async (daysPerWeek) => {
+    const training = trainingPrefsSchema.parse({ ...get().training, daysPerWeek });
+    set({ training });
+    await writeCache(STORAGE_KEYS.training, trainingPrefsSchema, training);
+  },
+
+  clear: () => set({ sessions: [], customPrograms: [], customExercises: [], water: emptyWater(), training: defaultTraining() }),
 }));

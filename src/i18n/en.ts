@@ -8,7 +8,7 @@ export const en: TranslationShape = {
     retry: 'Try again', kg: 'kg', cm: 'cm', sec: 's', min: 'min', ml: 'ml', kcal: 'kcal', g: 'g',
     years: 'years', loading: 'Loading…', yes: 'Yes', no: 'No', toFailure: 'to failure',
   },
-  tabs: { home: 'Home', progress: 'Progress', coach: 'AI Coach', profile: 'Profile' },
+  tabs: { home: 'Home', programs: 'Programs', progress: 'Progress', coach: 'AI Coach', profile: 'Profile' },
   enums: {
     sex: { male: 'Male', female: 'Female' },
     activity: {
@@ -69,6 +69,7 @@ export const en: TranslationShape = {
     substituted: 'Replaced: {{name}} ({{reason}})', substitutedLevel: 'training level',
     deleteProgram: 'Delete program “{{name}}”?',
     alternatives: 'Or: {{names}}', edit: 'Edit', delete: 'Delete', customBadge: 'Custom',
+    mainProgram: 'Main program', change: 'Change', next: 'next',
   },
   days: {
     d1: 'Day 1 · Chest & quads', d2: 'Day 2 · Back & hamstrings',
@@ -121,10 +122,22 @@ export const en: TranslationShape = {
     offline: 'Offline mode: reply generated on device.', error: 'Could not get a reply. Please try later.',
     thinking: 'Coach is thinking…',
   },
+  programs: {
+    title: 'Workout programs',
+    subtitle: 'Pick your main program — it will appear on Home. Programs rebuild around your days, goal, level and health.',
+    perWeek: 'Workouts per week', goal: 'Goal', goalHint: 'The goal also changes your calorie and macro targets.',
+    ready: 'Ready-made programs', mine: 'My programs', create: 'Create',
+    free: 'Free', active: 'Main', isActive: 'Main program',
+    makeActive: 'Make main', unlock: 'Unlock with PRO',
+    daysPerWeek: 'Workouts per week: {{n}}', range: 'built for {{range}} days',
+    emptyMine: 'Programs you create in the builder will appear here.',
+    paywall: 'All workout programs come with eCoach PRO',
+  },
   paywall: {
     title: 'eCoach PRO', subtitle: 'Free AI coach requests are used up',
     f1: 'Unlimited AI coach chat', f2: 'Unlimited custom programs',
     f3: 'No ads', f4: 'Advanced progress analytics',
+    f5: 'All programs: Upper/Lower, Push/Pull/Legs, Full Body, Legs & glutes',
     activate: 'Activate PRO (Demo)', later: 'Later',
   },
   ad: { label: 'Ad', text: 'Train ad-free with eCoach PRO', cta: 'Learn more' },

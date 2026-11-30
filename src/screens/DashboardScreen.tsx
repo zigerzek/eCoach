@@ -3,23 +3,23 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Trash } from 'lucide-react-native';
+import { ArrowLeftRight, Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Trash } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { AdBanner } from '../components/AdBanner';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseHelpModal } from '../components/ExerciseHelpModal';
 import { ProPaywallModal } from '../components/ProPaywallModal';
-import { Badge, Button, Card, Chip } from '../components/ui';
-import { PROGRAM_TEMPLATES } from '../data/programs';
+import { Badge, Button, Card } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
 import { useProfileStore } from '../store/profileStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useSubscriptionStore } from '../store/subscriptionStore';
-import { useExerciseLookup, usePrograms } from '../store/usePrograms';
+import { useActiveProgram, useExerciseLookup } from '../store/usePrograms';
 import { WATER_STEP_ML, useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
 import { formatSetsReps } from '../utils/format';
 import { calculateMacros } from '../utils/nutrition';
+import type { WorkoutSession } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -31,28 +31,28 @@ export function DashboardScreen() {
   const water = useWorkoutStore((s) => s.water);
   const changeWater = useWorkoutStore((s) => s.changeWater);
   const deleteProgram = useWorkoutStore((s) => s.deleteProgram);
-  const programs = usePrograms();
+  const sessions = useWorkoutStore((s) => s.sessions);
+  const active = useActiveProgram();
   const lookup = useExerciseLookup();
 
-  const [programId, setProgramId] = useState('ai_plan');
-  const [dayIndex, setDayIndex] = useState(0);
+  // Вибраний вручну день прив'язаний до програми: змінилася програма — показуємо наступне тренування
+  const [picked, setPicked] = useState<{ programId: string; index: number } | null>(null);
   const [helpId, setHelpId] = useState<string | null>(null);
   const [paywall, setPaywall] = useState(false);
 
-  const program = programs.find((p) => p.id === programId) ?? programs[0];
-
+  const program = active?.program;
   if (!profile || !program) return null;
   const macros = calculateMacros(profile);
-  // Індекс дня обмежуємо під час рендеру, без ефекту (програма могла змінитися)
-  const activeDay = dayIndex < program.days.length ? dayIndex : 0;
+  const nextDay = nextDayIndex(program.name, program.days.map((d) => d.title), sessions);
+  const wanted = picked?.programId === program.id ? picked.index : nextDay;
+  const activeDay = wanted < program.days.length ? wanted : 0;
   const day = program.days[activeDay];
-  const template = PROGRAM_TEMPLATES.find((p) => p.id === program.id);
   const waterPct = Math.min(1, water.ml / macros.waterMl);
 
   const confirmDelete = (id: string, name: string) => {
     const doDelete = () => {
       void deleteProgram(id);
-      setProgramId('ai_plan');
+      setPicked(null);
     };
     const message = t('dashboard.deleteProgram', { name });
     if (Platform.OS === 'web') {
@@ -121,19 +121,19 @@ export function DashboardScreen() {
             <Text style={styles.builderText}>{t('dashboard.builder')}</Text>
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {programs.map((p) => (
-            <Chip
-              key={p.id}
-              label={p.name}
-              selected={p.id === program.id}
-              onPress={() => { setProgramId(p.id); setDayIndex(0); }}
-              onLongPress={p.isCustom ? () => confirmDelete(p.id, p.name) : undefined}
-            />
-          ))}
-        </ScrollView>
+        <Card style={styles.programCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.programLabel}>{t('dashboard.mainProgram')}</Text>
+            <Text style={styles.programName}>{program.name}</Text>
+            <Text style={styles.programMeta}>{t('programs.daysPerWeek', { n: program.days.length })}</Text>
+          </View>
+          <Pressable style={styles.changeBtn} onPress={() => navigation.navigate('Tabs', { screen: 'Programs' })} accessibilityRole="button">
+            <ArrowLeftRight size={15} color={colors.accent} />
+            <Text style={styles.builderText}>{t('dashboard.change')}</Text>
+          </Pressable>
+        </Card>
 
-        {template ? <Text style={styles.description}>{template.description[lang]}</Text> : null}
+        {active.description ? <Text style={styles.description}>{active.description}</Text> : null}
         {program.isCustom ? (
           <View style={styles.programActions}>
             <Pressable style={styles.actionBtn} onPress={() => navigation.navigate('WorkoutBuilder', { programId: program.id })} accessibilityRole="button">
@@ -150,8 +150,9 @@ export function DashboardScreen() {
         {program.days.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
             {program.days.map((d, i) => (
-              <Pressable key={d.id} onPress={() => setDayIndex(i)} style={[styles.dayBtn, i === activeDay && styles.dayBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: i === activeDay }}>
+              <Pressable key={d.id} onPress={() => setPicked({ programId: program.id, index: i })} style={[styles.dayBtn, i === activeDay && styles.dayBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: i === activeDay }}>
                 <Text style={[styles.dayText, i === activeDay && styles.dayTextActive]}>{t('dashboard.dayN', { n: i + 1 })}</Text>
+                {i === nextDay ? <Text style={[styles.nextText, i === activeDay && styles.dayTextActive]}>{t('dashboard.next')}</Text> : null}
               </Pressable>
             ))}
           </ScrollView>
@@ -220,6 +221,19 @@ export function DashboardScreen() {
   );
 }
 
+/** Наступний день програми: після останнього завершеного тренування з цієї програми */
+function nextDayIndex(programName: string, dayTitles: string[], sessions: WorkoutSession[]): number {
+  // У звіті назви обрізаються до 60 символів
+  const name = programName.slice(0, 60);
+  const titles = dayTitles.map((d) => d.slice(0, 60));
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    if (sessions[i].programName !== name) continue;
+    const idx = titles.indexOf(sessions[i].dayTitle);
+    return idx >= 0 ? (idx + 1) % titles.length : 0;
+  }
+  return 0;
+}
+
 function ProBadge() {
   const { t } = useTranslation();
   const isPro = useSubscriptionStore((s) => s.isPro);
@@ -263,7 +277,12 @@ const styles = StyleSheet.create({
   section: { fontSize: 20, fontWeight: '800', color: colors.text },
   builderBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accentSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
   builderText: { color: colors.accent, fontWeight: '700' },
-  chips: { gap: spacing.sm, paddingVertical: spacing.md },
+  programCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md, marginBottom: spacing.sm },
+  programLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
+  programName: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 2 },
+  programMeta: { color: colors.accent, fontSize: 13, fontWeight: '600', marginTop: 2 },
+  changeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accentSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
+  nextText: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginTop: 1 },
   dayRow: { flexGrow: 1, flexDirection: 'row', backgroundColor: colors.border, borderRadius: radius.md, padding: 3 },
   dayBtn: { flexGrow: 1, minWidth: 66, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center', borderRadius: radius.sm },
   dayBtnActive: { backgroundColor: colors.card },

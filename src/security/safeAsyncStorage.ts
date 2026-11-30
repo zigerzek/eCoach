@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   customExercises: 'ecoach.customexercises.v1',
   water: 'ecoach.water.v1',
   prefs: 'ecoach.prefs.v1',
+  training: 'ecoach.training.v1',
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
