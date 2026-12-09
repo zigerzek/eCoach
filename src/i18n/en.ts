@@ -62,6 +62,8 @@ export const en: TranslationShape = {
   nutrition: { calories: 'Calories', protein: 'Protein', fat: 'Fat', carbs: 'Carbs', water: 'Water', bmr: 'BMR' },
   dashboard: {
     greeting: 'Hi, {{name}}!', today: 'Today’s targets',
+    unfinished: 'Unfinished workout', resume: 'Resume', startNew: 'Start new',
+    replaceWorkout: 'You have an unfinished workout “{{title}}”. Start a new one? The previous one will be discarded.',
     waterOf: '{{current}} of {{goal}} ml', plan: 'Workout plan',
     aiProgram: 'eCoach plan', builder: 'Builder',
     dayN: 'Day {{n}}', startWorkout: 'Start workout',
@@ -101,7 +103,8 @@ export const en: TranslationShape = {
   player: {
     title: 'Workout', set: 'Set', weight: 'Weight, kg', reps: 'Reps', rest: 'Rest',
     skipRest: 'Skip', finish: 'Finish workout', finishConfirm: 'Finish and save the report?',
-    exitConfirm: 'Leave without saving?', exit: 'Leave', progress: 'Sets done: {{done}} of {{total}}',
+    exit: 'Leave', resumed: 'Resuming your unfinished workout',
+    discard: 'Discard workout', discardConfirm: 'Discard this workout? Completed sets won’t be saved.', progress: 'Sets done: {{done}} of {{total}}',
     target: 'Target: {{reps}}', invalidSet: 'Check weight (0–500 kg) and reps (0–100)',
     minutes: 'Min',
   },

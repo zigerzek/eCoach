@@ -163,6 +163,19 @@ export const trainingPrefsSchema = z.object({
   daysPerWeek: z.number().int().min(2).max(6),
 });
 
+/** Незавершене тренування: чернетка підходів, щоб повернутися після випадкового виходу */
+export const activeWorkoutSchema = z.object({
+  programId: safeId,
+  dayIndex: z.number().int().min(0).max(6),
+  dayTitle: z.string().max(60),
+  exerciseIds: z.array(safeId).max(30),
+  startedAt: z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v))),
+  restEndsAt: z.number().int().min(0).nullable(),
+  drafts: z
+    .array(z.array(z.object({ weight: z.string().regex(/^[0-9.,]{0,6}$/), reps: z.string().regex(/^\d{0,3}$/), done: z.boolean() })).max(20))
+    .max(30),
+});
+
 const CONTROL_CHARS_ALL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 
 /** Санітизація довільного тексту від користувача (назви, нотатки) */

@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Check, Target, Timer } from 'lucide-react-native';
+import { Check, Target, Timer, Trash2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ExerciseHelpModal } from '../components/ExerciseHelpModal';
 import { Button, Card } from '../components/ui';
@@ -15,10 +15,8 @@ import { useExerciseLookup, usePrograms } from '../store/usePrograms';
 import { useProgression } from '../store/useProgression';
 import { useWorkoutStore } from '../store/workoutStore';
 import { colors, radius, spacing } from '../theme/theme';
-import type { WorkoutSession } from '../types';
+import type { ActiveWorkout, PlannedExercise, SetDraft, WorkoutSession } from '../types';
 import { formatDuration, makeId, toIsoDate } from '../utils/date';
-
-interface SetDraft { weight: string; reps: string; done: boolean }
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'WorkoutPlayer'>;
 
@@ -39,6 +37,8 @@ export function WorkoutPlayerScreen() {
   const { params } = useRoute<RouteProp<RootStackParamList, 'WorkoutPlayer'>>();
   const lang = useSettingsStore((s) => s.language);
   const addSession = useWorkoutStore((s) => s.addSession);
+  const saveActiveWorkout = useWorkoutStore((s) => s.saveActiveWorkout);
+  const clearActiveWorkout = useWorkoutStore((s) => s.clearActiveWorkout);
   const programs = usePrograms();
   const lookup = useExerciseLookup();
   const { recommend } = useProgression();
@@ -46,15 +46,20 @@ export function WorkoutPlayerScreen() {
   const program = programs.find((p) => p.id === params.programId);
   const day = program?.days[params.dayIndex];
 
-  const [startedAt] = useState(() => new Date());
+  // Незавершене тренування цього ж дня — продовжуємо з того місця, де вийшли
+  const [resumed] = useState(() => {
+    const saved = useWorkoutStore.getState().activeWorkout;
+    return saved && day && matchesDay(saved, params.programId, params.dayIndex, day.exercises) ? saved : null;
+  });
+  const [startedAt] = useState(() => (resumed ? new Date(resumed.startedAt) : new Date()));
   const [now, setNow] = useState(() => Date.now());
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(() => resumed?.restEndsAt ?? null);
   const [helpId, setHelpId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // PRO: вага підходів одразу заповнюється рекомендованою
   const [drafts, setDrafts] = useState<SetDraft[][]>(
-    () => day?.exercises.map((e) => {
+    () => resumed?.drafts ?? day?.exercises.map((e) => {
       const rec = recommend(e);
       const weight = rec ? String(rec.weightKg) : '';
       return Array.from({ length: e.sets }, () => ({ weight, reps: '', done: false }));
@@ -65,6 +70,24 @@ export function WorkoutPlayerScreen() {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Після завершення або скасування чернетку більше не записуємо
+  const closed = useRef(false);
+  const hasProgress = drafts.some((sets) => sets.some((s) => s.done || s.reps !== ''));
+
+  // Кожна зміна одразу зберігається: тренування не губиться при виході, свайпі «назад» чи закритті застосунку
+  useEffect(() => {
+    if (closed.current || !day || !hasProgress) return;
+    saveActiveWorkout({
+      programId: params.programId,
+      dayIndex: params.dayIndex,
+      dayTitle: day.title.slice(0, 60),
+      exerciseIds: day.exercises.map((e) => e.exerciseId),
+      startedAt: startedAt.toISOString(),
+      restEndsAt,
+      drafts,
+    }).catch(() => undefined);
+  }, [drafts, restEndsAt, hasProgress, day, params.programId, params.dayIndex, startedAt, saveActiveWorkout]);
 
   const restLeft = restEndsAt ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : 0;
 
@@ -111,7 +134,8 @@ export function WorkoutPlayerScreen() {
       id: makeId('ses'),
       date: toIsoDate(startedAt),
       startedAt: startedAt.toISOString(),
-      durationSec: Math.round((Date.now() - startedAt.getTime()) / 1000),
+      // Тренування могли продовжити наступного дня — тривалість обмежена 24 год
+      durationSec: Math.min(24 * 3600, Math.round((Date.now() - startedAt.getTime()) / 1000)),
       programName: program.name.slice(0, 60),
       dayTitle: day.title.slice(0, 60),
       exercises,
@@ -124,11 +148,19 @@ export function WorkoutPlayerScreen() {
     setSaving(true);
     try {
       await addSession(parsed.data);
+      closed.current = true;
+      await clearActiveWorkout().catch(() => undefined);
       navigation.replace('SessionReport', { sessionId: session.id });
     } catch {
       setError(t('errors.save_failed'));
       setSaving(false);
     }
+  };
+
+  const discard = () => {
+    closed.current = true;
+    void clearActiveWorkout();
+    navigation.goBack();
   };
 
   const elapsed = Math.round((now - startedAt.getTime()) / 1000);
@@ -140,8 +172,19 @@ export function WorkoutPlayerScreen() {
           <Text style={styles.dayTitle} numberOfLines={1}>{day.title}</Text>
           <Text style={styles.progress}>{t('player.progress', { done: totals.done, total: totals.total })}</Text>
         </View>
-        <Text style={styles.elapsed}>{formatDuration(elapsed)}</Text>
+        <View style={styles.topRight}>
+          <Text style={styles.elapsed}>{formatDuration(elapsed)}</Text>
+          {hasProgress ? (
+            <Pressable
+              onPress={() => confirmAction(t('player.discardConfirm'), t('player.discard'), t('common.cancel'), discard)}
+              style={styles.discard} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('player.discard')}
+            >
+              <Trash2 size={18} color={colors.white} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
+      {resumed ? <Text style={styles.resumed}>{t('player.resumed')}</Text> : null}
 
       {restLeft > 0 ? (
         <View style={styles.rest}>
@@ -218,12 +261,8 @@ export function WorkoutPlayerScreen() {
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
-        <Button
-          title={t('player.exit')} variant="secondary" style={{ flex: 1 }}
-          onPress={() => (totals.done > 0
-            ? confirmAction(t('player.exitConfirm'), t('player.exit'), t('common.cancel'), () => navigation.goBack())
-            : navigation.goBack())}
-        />
+        {/* Вихід не втрачає прогрес: тренування можна продовжити з головної */}
+        <Button title={t('player.exit')} variant="secondary" style={{ flex: 1 }} onPress={() => navigation.goBack()} />
         <Button
           title={t('player.finish')} style={{ flex: 2 }} loading={saving} disabled={totals.done === 0}
           onPress={() => confirmAction(t('player.finishConfirm'), t('common.finish'), t('common.cancel'), () => void finish())}
@@ -234,11 +273,24 @@ export function WorkoutPlayerScreen() {
   );
 }
 
+/** Чернетка підходить, лише якщо це той самий день і склад вправ не змінювався */
+function matchesDay(saved: ActiveWorkout, programId: string, dayIndex: number, exercises: PlannedExercise[]): boolean {
+  return (
+    saved.programId === programId &&
+    saved.dayIndex === dayIndex &&
+    saved.exerciseIds.length === exercises.length &&
+    exercises.every((e, i) => saved.exerciseIds[i] === e.exerciseId && saved.drafts[i]?.length === e.sets)
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.lg, backgroundColor: colors.hero },
   dayTitle: { color: colors.white, fontWeight: '800', fontSize: 16, maxWidth: 260 },
   progress: { color: colors.heroMuted, marginTop: 2 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  discard: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  resumed: { backgroundColor: colors.accentSoft, color: colors.accent, fontWeight: '700', fontSize: 13, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   elapsed: { color: colors.white, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   rest: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.accent, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   restText: { color: colors.white, fontWeight: '800', fontSize: 16, flex: 1, fontVariant: ['tabular-nums'] },

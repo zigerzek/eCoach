@@ -60,6 +60,8 @@ export const uk = {
   nutrition: { calories: 'Калорії', protein: 'Білки', fat: 'Жири', carbs: 'Вуглеводи', water: 'Вода', bmr: 'Базовий обмін' },
   dashboard: {
     greeting: 'Привіт, {{name}}!', today: 'Норма на сьогодні',
+    unfinished: 'Незавершене тренування', resume: 'Продовжити', startNew: 'Почати нове',
+    replaceWorkout: 'У вас є незавершене тренування «{{title}}». Почати нове? Попереднє буде скасовано.',
     waterOf: '{{current}} з {{goal}} мл', plan: 'План тренувань',
     aiProgram: 'План ЄТренера', builder: 'Конструктор',
     dayN: 'День {{n}}', startWorkout: 'Почати тренування',
@@ -99,7 +101,8 @@ export const uk = {
   player: {
     title: 'Тренування', set: 'Підхід', weight: 'Вага, кг', reps: 'Повт.', rest: 'Відпочинок',
     skipRest: 'Пропустити', finish: 'Завершити тренування', finishConfirm: 'Завершити й зберегти звіт?',
-    exitConfirm: 'Вийти без збереження?', exit: 'Вийти', progress: 'Виконано підходів: {{done}} з {{total}}',
+    exit: 'Вийти', resumed: 'Продовжуємо незавершене тренування',
+    discard: 'Скасувати тренування', discardConfirm: 'Скасувати тренування? Виконані підходи не збережуться.', progress: 'Виконано підходів: {{done}} з {{total}}',
     target: 'Ціль: {{reps}}', invalidSet: 'Перевірте вагу (0–500 кг) і повторення (0–100)',
     minutes: 'Хв',
   },

@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   water: 'ecoach.water.v1',
   prefs: 'ecoach.prefs.v1',
   training: 'ecoach.training.v1',
+  activeWorkout: 'ecoach.activeworkout.v1',
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
@@ -34,6 +35,10 @@ export async function readCache<T>(key: StorageKey, schema: z.ZodType<T>, fallba
 export async function writeCache<T>(key: StorageKey, schema: z.ZodType<T>, value: T): Promise<void> {
   const parsed = schema.parse(value);
   await AsyncStorage.setItem(key, JSON.stringify(parsed));
+}
+
+export async function removeCache(key: StorageKey): Promise<void> {
+  await AsyncStorage.removeItem(key);
 }
 
 export async function wipeCache(): Promise<void> {

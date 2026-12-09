@@ -66,6 +66,24 @@ export interface PlannedExercise {
   substitutionReason?: HealthIssue | 'level';
 }
 
+export interface SetDraft {
+  weight: string;
+  reps: string;
+  done: boolean;
+}
+
+/** Розпочате, але ще не збережене тренування */
+export interface ActiveWorkout {
+  programId: string;
+  dayIndex: number;
+  dayTitle: string;
+  /** Склад дня на момент старту: якщо програму змінили, чернетка не підходить */
+  exerciseIds: string[];
+  startedAt: string;
+  restEndsAt: number | null;
+  drafts: SetDraft[][];
+}
+
 export interface TrainingPrefs {
   /** id основної програми (ai_plan, tpl_* або власна) */
   activeProgramId: string;

@@ -3,7 +3,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Crown, Droplet, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Target, Trash } from 'lucide-react-native';
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Crown, Droplet, Dumbbell, Minus, Pencil, Play, Plus, RefreshCw, Repeat, Target, Trash, X } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { AdBanner } from '../components/AdBanner';
 import { BrandLogo } from '../components/BrandLogo';
@@ -33,6 +33,8 @@ export function DashboardScreen() {
   const changeWater = useWorkoutStore((s) => s.changeWater);
   const deleteProgram = useWorkoutStore((s) => s.deleteProgram);
   const sessions = useWorkoutStore((s) => s.sessions);
+  const activeWorkout = useWorkoutStore((s) => s.activeWorkout);
+  const clearActiveWorkout = useWorkoutStore((s) => s.clearActiveWorkout);
   const active = useActiveProgram();
   const lookup = useExerciseLookup();
   const progression = useProgression();
@@ -50,6 +52,30 @@ export function DashboardScreen() {
   const activeDay = wanted < program.days.length ? wanted : 0;
   const day = program.days[activeDay];
   const waterPct = Math.min(1, water.ml / macros.waterMl);
+
+  const confirm = (message: string, okLabel: string, onOk: () => void) => {
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(message)) onOk();
+      return;
+    }
+    Alert.alert(message, undefined, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: okLabel, style: 'destructive', onPress: onOk },
+    ]);
+  };
+
+  const resume = () => {
+    if (activeWorkout) navigation.navigate('WorkoutPlayer', { programId: activeWorkout.programId, dayIndex: activeWorkout.dayIndex });
+  };
+
+  // Є незавершене тренування іншого дня — нове почнеться лише після підтвердження
+  const start = () => {
+    const open = () => navigation.navigate('WorkoutPlayer', { programId: program.id, dayIndex: activeDay });
+    if (!activeWorkout || (activeWorkout.programId === program.id && activeWorkout.dayIndex === activeDay)) return open();
+    confirm(t('dashboard.replaceWorkout', { title: activeWorkout.dayTitle }), t('dashboard.startNew'), () => {
+      void clearActiveWorkout().then(open);
+    });
+  };
 
   const confirmDelete = (id: string, name: string) => {
     const doDelete = () => {
@@ -78,6 +104,16 @@ export function DashboardScreen() {
           </View>
           <ProBadge />
         </View>
+
+        {activeWorkout ? (
+          <ResumeCard
+            title={activeWorkout.dayTitle}
+            done={activeWorkout.drafts.flat().filter((s) => s.done).length}
+            total={activeWorkout.drafts.flat().length}
+            onResume={resume}
+            onDiscard={() => confirm(t('player.discardConfirm'), t('player.discard'), () => void clearActiveWorkout())}
+          />
+        ) : null}
 
         {/* КБЖВ + вода */}
         <Card dark style={styles.hero}>
@@ -235,7 +271,7 @@ export function DashboardScreen() {
         <Button
           title={t('dashboard.startWorkout')}
           icon={<Play size={18} color={colors.white} />}
-          onPress={() => navigation.navigate('WorkoutPlayer', { programId: program.id, dayIndex: activeDay })}
+          onPress={start}
           style={{ marginTop: spacing.md }}
         />
       </ScrollView>
@@ -257,6 +293,33 @@ function nextDayIndex(programName: string, dayTitles: string[], sessions: Workou
     return idx >= 0 ? (idx + 1) % titles.length : 0;
   }
   return 0;
+}
+
+function ResumeCard({ title, done, total, onResume, onDiscard }: {
+  title: string; done: number; total: number; onResume: () => void; onDiscard: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.resume}>
+      <Pressable style={styles.resumeMain} onPress={onResume} accessibilityRole="button" accessibilityLabel={t('dashboard.resume')}>
+        <View style={styles.resumeIcon}>
+          <Dumbbell size={20} color={colors.white} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.resumeLabel}>{t('dashboard.unfinished')}</Text>
+          <Text style={styles.resumeTitle} numberOfLines={1}>{title}</Text>
+          <Text style={styles.resumeMeta}>{t('player.progress', { done, total })}</Text>
+        </View>
+        <View style={styles.resumeBtn}>
+          <Play size={14} color={colors.hero} />
+          <Text style={styles.resumeBtnText}>{t('dashboard.resume')}</Text>
+        </View>
+      </Pressable>
+      <Pressable onPress={onDiscard} style={styles.resumeClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('player.discard')}>
+        <X size={16} color={colors.heroMuted} />
+      </Pressable>
+    </View>
+  );
 }
 
 function TrendIcon({ trend }: { trend: 'up' | 'same' | 'down' }) {
@@ -313,6 +376,15 @@ const styles = StyleSheet.create({
   programName: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 2 },
   programMeta: { color: colors.accent, fontSize: 13, fontWeight: '600', marginTop: 2 },
   changeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accentSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
+  resume: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.hero, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.lg },
+  resumeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  resumeIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  resumeLabel: { color: colors.heroMuted, fontSize: 12, fontWeight: '700' },
+  resumeTitle: { color: colors.white, fontSize: 15, fontWeight: '800' },
+  resumeMeta: { color: colors.heroMuted, fontSize: 12, marginTop: 1 },
+  resumeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
+  resumeBtnText: { color: colors.hero, fontWeight: '800', fontSize: 13 },
+  resumeClose: { paddingLeft: spacing.sm, alignSelf: 'flex-start' },
   rec: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: spacing.sm, backgroundColor: colors.accentSoft, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 5, alignSelf: 'flex-start' },
   recText: { color: colors.accent, fontWeight: '800', fontSize: 13 },
   recLast: { color: colors.textSecondary, fontSize: 12 },
