@@ -215,8 +215,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, paddingHorizontal: spacing.md, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border },
   search: { flex: 1, minWidth: 0, paddingVertical: 12, fontSize: 16, color: colors.text },
-  filtersBar: { flexGrow: 0 },
-  filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  // flexShrink: 0 — інакше на Android довгий список під фільтрами стискає цей рядок і текст чипів зникає
+  filtersBar: { flexGrow: 0, flexShrink: 0 },
+  filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, alignItems: 'center' },
   content: { padding: spacing.lg, paddingTop: 0, paddingBottom: 100 },
   createBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, justifyContent: 'center', padding: spacing.md, borderRadius: radius.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.accent, backgroundColor: colors.accentSoft, marginBottom: spacing.md },
   createText: { color: colors.accent, fontWeight: '700', fontSize: 15 },
